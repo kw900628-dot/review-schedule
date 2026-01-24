@@ -1,0 +1,9 @@
+name = "my-scheduler-app"
+compatibility_date = "2024-04-01"
+pages_build_output_dir = "./public"
+
+# D1 데이터베이스 바인딩 설정
+[[d1_databases]]
+binding = "DB" # 주의: JS 코드의 env.DB와 이름이 일치해야 합니다.
+database_name = "scheduler-db"
+database_id = "1fabe60b-1967-484e-8ec4-aed94856e388"

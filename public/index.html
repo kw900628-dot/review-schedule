@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Calendar</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-bg': '#F3F4F6',
+                        'accent-blue': '#4A90E2',
+                    },
+                    fontFamily: {
+                        sans: ['Noto Sans KR', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+
+<body class="bg-white h-screen flex flex-col overflow-hidden text-gray-800">
+
+    <header class="h-16 bg-blue-500 text-white flex items-center justify-between px-6 shadow-md shrink-0">
+        <div class="font-bold text-lg">My Scheduler</div>
+        <div class="flex gap-4">
+            <button id="btn-2026"
+                class="px-4 py-2 bg-blue-600 rounded hover:bg-blue-700 transition font-medium">2026년</button>
+            <button id="btn-2027"
+                class="px-4 py-2 bg-blue-400 rounded hover:bg-blue-500 transition font-medium opacity-70">2027년</button>
+        </div>
+        <button onclick="location.href='review.html'"
+            class="bg-green-300 text-green-900 px-4 py-2 rounded font-bold hover:bg-green-400 transition shadow">리뷰</button>
+    </header>
+
+    <main class="flex flex-1 overflow-hidden" id="main-container">
+
+    <section id="calendar-area" class="h-full overflow-y-auto bg-gray-100 p-6 scroll-smooth" style="width: 66.6666%;">
+        <h2 class="text-xl font-bold mb-4 pl-2 border-l-4 border-gray-500" id="calendar-title">2026년 캘린더</h2>
+        <div id="calendar-container" class="space-y-8">
+            </div>
+    </section>
+
+    <div id="resizer" class="w-1 bg-gray-200 hover:bg-blue-400 cursor-col-resize z-20 transition-colors delay-75 flex-none"></div>
+
+    <section id="list-area" class="flex-1 h-full bg-white border-l border-gray-200 flex flex-col shadow-lg z-10 min-w-[200px]">
+        <div class="p-6 border-b border-gray-100 bg-gray-50">
+            <h2 class="text-xl font-bold text-gray-700">리스트 영역</h2>
+            <p id="selected-date-display" class="text-sm text-gray-500 mt-1">날짜를 선택하세요</p>
+        </div>
+        <div id="task-list" class="flex-1 overflow-y-auto p-4 space-y-3">
+            <div class="text-center text-gray-400 mt-10">일정이 없습니다.</div>
+        </div>
+    </section>
+    </main>
+
+    <div id="task-modal"
+        class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 backdrop-blur-sm">
+        <div class="bg-white p-6 rounded-lg shadow-2xl w-full max-w-lg transform transition-all scale-100">
+            <h3 class="text-lg font-bold mb-4 text-gray-800" id="modal-title">할일 입력</h3>
+
+            <form id="task-form" class="space-y-4">
+                <input type="hidden" id="task-id">
+                <div>
+                    <input type="text" id="task-content" maxlength="150" placeholder="내용을 입력하세요 (150자 이내)"
+                        class="w-full p-3 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="flex space-x-2">
+                        <select id="task-ampm"
+                            class="p-2 rounded border w-1/3 outline-none focus:ring-1 focus:ring-indigo-300">
+                            <option value="AM">AM</option>
+                            <option value="PM">PM</option>
+                        </select>
+                        <div class="flex items-center bg-white rounded border flex-1 px-2">
+                            <input type="number" id="task-hour" min="0" max="12" class="w-full outline-none text-center"
+                                oninput="if(this.value.length > 2) this.value = this.value.slice(0, 2);"
+                                placeholder="HH">
+                            <span>:</span>
+                            <input type="number" id="task-minute" min="0" max="59"
+                                class="w-full outline-none text-center"
+                                oninput="if(this.value.length > 2) this.value = this.value.slice(0, 2);"
+                                placeholder="MM">
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between bg-white p-2 rounded border">
+                        <div class="flex gap-2" id="color-palette">
+                            <button type="button" data-color="#FFADAD"
+                                class="w-6 h-6 rounded-full bg-[#FFADAD] ring-2 ring-transparent hover:scale-110 transition"></button>
+                            <button type="button" data-color="#FFD6A5"
+                                class="w-6 h-6 rounded-full bg-[#FFD6A5] ring-2 ring-transparent hover:scale-110 transition"></button>
+                            <button type="button" data-color="#FDFFB6"
+                                class="w-6 h-6 rounded-full bg-[#FDFFB6] ring-2 ring-transparent hover:scale-110 transition"></button>
+                            <button type="button" data-color="#CAFFBF"
+                                class="w-6 h-6 rounded-full bg-[#CAFFBF] ring-2 ring-transparent hover:scale-110 transition"></button>
+                            <button type="button" data-color="#9BF6FF"
+                                class="w-6 h-6 rounded-full bg-[#9BF6FF] ring-2 ring-transparent hover:scale-110 transition"></button>
+                            <button type="button" data-color="#BDB2FF"
+                                class="w-6 h-6 rounded-full bg-[#BDB2FF] ring-2 ring-transparent hover:scale-110 transition"></button>
+                            <button type="button" data-color="#FFC6FF"
+                                class="w-6 h-6 rounded-full bg-[#FFC6FF] ring-2 ring-transparent hover:scale-110 transition"></button>
+                        </div>
+                        <input type="hidden" id="task-color" value="#FFADAD">
+                    </div>
+                </div>
+
+                <div class="flex justify-between pt-4">
+                    <button type="button" id="btn-cancel"
+                        class="px-6 py-2 bg-gray-100 hover:bg-gray-200 rounded text-gray-800 font-bold transition">취소</button>
+                    <button type="submit"
+                        class="px-6 py-2 bg-indigo-300 hover:bg-indigo-400 rounded text-gray-800 font-bold transition">등록</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>
