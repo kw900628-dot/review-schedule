@@ -2,9 +2,9 @@
 const state = {
     reviews: [],
     filterChannel: null,
-    filterStatus: 'all', // all, reviewed, unreviewed
-    sortOrder: null, // 'asc', 'desc'
-    sortField: null // 'channel', 'visit_date', 'deadline'
+    filterStatus: 'all',
+    sortOrder: null,
+    sortField: null
 };
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -17,6 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function loadReviews() {
     try {
         const res = await fetch('/api/reviews');
+        if (!res.ok) throw new Error("Server Error");
         state.reviews = await res.json();
         renderTable();
         updateFilterOptions();
@@ -25,11 +26,12 @@ async function loadReviews() {
     }
 }
 
+// [보안] XSS 방지를 위해 innerHTML 사용을 중단하고 DOM 생성 방식으로 변경
 function renderTable() {
     const tbody = document.getElementById('review-list');
-    tbody.innerHTML = '';
+    tbody.innerHTML = ''; // 초기화는 괜찮음
 
-    // Filtering
+    // Filtering & Sorting (기존 로직 유지)
     let displayData = state.reviews;
     if (state.filterChannel) {
         displayData = displayData.filter(r => r.channel === state.filterChannel);
@@ -40,12 +42,10 @@ function renderTable() {
         displayData = displayData.filter(r => !r.is_reviewed);
     }
 
-    // Sorting
     if (state.sortOrder && state.sortField) {
         displayData.sort((a, b) => {
             let valA = a[state.sortField] || '';
             let valB = b[state.sortField] || '';
-
             if (valA < valB) return state.sortOrder === 'asc' ? -1 : 1;
             if (valA > valB) return state.sortOrder === 'asc' ? 1 : -1;
             return 0;
@@ -53,34 +53,86 @@ function renderTable() {
     }
 
     if (displayData.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="p-10 text-center text-gray-400">데이터가 없습니다.</td></tr>';
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 8;
+        td.className = "p-10 text-center text-gray-400";
+        td.textContent = "데이터가 없습니다.";
+        tr.appendChild(td);
+        tbody.appendChild(tr);
         return;
     }
 
+    // [보안] 텍스트 노드를 사용하여 스크립트 실행 방지
     displayData.forEach(r => {
         const tr = document.createElement('tr');
         tr.className = "hover:bg-gray-50 transition";
-        tr.innerHTML = `
-            <td class="p-4">${r.channel}</td>
-            <td class="p-4">${r.experience_name}</td>
-            <td class="p-4">${r.provided_item || '-'}</td>
-            <td class="p-4">${r.caution || '-'}</td>
-            <td class="p-4 text-red-500 font-bold whitespace-nowrap text-center">
-                ${r.visit_date ? r.visit_date.replace('T', '<br>') : '-'}
-            </td>
-            <td class="p-4 text-blue-500 font-bold whitespace-nowrap text-center">
-                ${r.deadline || '-'}
-            </td>
-            <td class="p-4 text-center">
-                <input type="checkbox" ${r.is_reviewed ? 'checked' : ''} 
-                       onchange="toggleReview(${r.id}, this.checked)"
-                       class="w-5 h-5 text-green-500 rounded focus:ring-green-500 cursor-pointer">
-            </td>
-            <td class="p-4 text-center flex justify-center gap-2">
-                <button onclick="openEditModal(${r.id})" class="text-gray-500 hover:text-blue-500 transition">✎</button>
-                <button onclick="deleteReview(${r.id})" class="text-gray-500 hover:text-red-500 transition">🗑</button>
-            </td>
-        `;
+
+        // Helper: 안전한 셀 생성 함수
+        const createCell = (text, className = "p-4") => {
+            const td = document.createElement('td');
+            td.className = className;
+            td.textContent = text || '-'; // textContent는 HTML 태그를 텍스트로만 렌더링함 (안전)
+            return td;
+        };
+
+        // 1. Channel
+        tr.appendChild(createCell(r.channel));
+        // 2. Experience Name
+        tr.appendChild(createCell(r.experience_name));
+        // 3. Provided Item
+        tr.appendChild(createCell(r.provided_item));
+        // 4. Caution
+        tr.appendChild(createCell(r.caution));
+
+        // 5. Visit Date (줄바꿈 처리를 위해 별도 로직)
+        const tdDate = document.createElement('td');
+        tdDate.className = "p-4 text-red-500 font-bold whitespace-nowrap text-center";
+        if (r.visit_date) {
+            const [datePart, timePart] = r.visit_date.split('T');
+            tdDate.textContent = datePart;
+            if (timePart) {
+                tdDate.appendChild(document.createElement('br'));
+                tdDate.appendChild(document.createTextNode(timePart));
+            }
+        } else {
+            tdDate.textContent = '-';
+        }
+        tr.appendChild(tdDate);
+
+        // 6. Deadline
+        const tdDeadline = createCell(r.deadline, "p-4 text-blue-500 font-bold whitespace-nowrap text-center");
+        tr.appendChild(tdDeadline);
+
+        // 7. Checkbox
+        const tdCheck = document.createElement('td');
+        tdCheck.className = "p-4 text-center";
+        const checkbox = document.createElement('input');
+        checkbox.type = "checkbox";
+        checkbox.className = "w-5 h-5 text-green-500 rounded focus:ring-green-500 cursor-pointer";
+        checkbox.checked = !!r.is_reviewed;
+        checkbox.onchange = (e) => toggleReview(r.id, e.target.checked);
+        tdCheck.appendChild(checkbox);
+        tr.appendChild(tdCheck);
+
+        // 8. Actions (Buttons)
+        const tdActions = document.createElement('td');
+        tdActions.className = "p-4 text-center flex justify-center gap-2";
+        
+        const btnEdit = document.createElement('button');
+        btnEdit.textContent = "✎";
+        btnEdit.className = "text-gray-500 hover:text-blue-500 transition";
+        btnEdit.onclick = () => openEditModal(r.id);
+
+        const btnDel = document.createElement('button');
+        btnDel.textContent = "🗑";
+        btnDel.className = "text-gray-500 hover:text-red-500 transition";
+        btnDel.onclick = () => deleteReview(r.id);
+
+        tdActions.appendChild(btnEdit);
+        tdActions.appendChild(btnDel);
+        tr.appendChild(tdActions);
+
         tbody.appendChild(tr);
     });
 }
@@ -106,8 +158,10 @@ function setupForm() {
             if (res.ok) {
                 e.target.reset();
                 loadReviews();
+            } else {
+                alert("추가 실패: " + (await res.text()));
             }
-        } catch (e) { alert("추가 실패"); }
+        } catch (e) { alert("오류 발생"); }
     });
 
     // Edit Form Submit
@@ -150,7 +204,7 @@ window.toggleReview = async (id, status) => {
         await fetch('/api/reviews', {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id, is_reviewed: status ? 1 : 0 })
+            body: JSON.stringify({ id: Number(id), is_reviewed: status ? 1 : 0 })
         });
     } catch (e) {
         console.error("Update failed");
@@ -193,7 +247,7 @@ window.closeEditModal = () => {
     modal.classList.remove('flex');
 };
 
-// --- Filter Logic  ---
+// --- Filter Logic (기존과 동일하지만, 안전하게 Element 사용 권장) ---
 function setupFilter() {
     const th = document.querySelector('th.group');
     const popup = document.getElementById('channel-filter');
@@ -201,14 +255,12 @@ function setupFilter() {
     const sortDescBtn = document.getElementById('sort-desc');
     const searchInput = document.getElementById('channel-search');
 
-    // Toggle popup
     th.addEventListener('click', (e) => {
         if (e.target.tagName === 'TH' || e.target.innerText.includes('▼')) {
             popup.classList.toggle('hidden');
         }
     });
 
-    // Close when clicking outside
     document.addEventListener('click', (e) => {
         if (!th.contains(e.target) && !popup.contains(e.target)) {
             popup.classList.add('hidden');
@@ -223,7 +275,6 @@ function setupFilter() {
         popup.classList.add('hidden');
     });
 
-    // Sorting (Channel)
     sortAscBtn.addEventListener('click', () => {
         state.sortOrder = 'asc';
         state.sortField = 'channel';
@@ -235,16 +286,14 @@ function setupFilter() {
         renderTable();
     });
 
-    // Search
     searchInput.addEventListener('input', (e) => {
         updateFilterOptions(e.target.value);
     });
 
-    // Status Filter Wiring
     const statusTh = document.getElementById('th-status');
     const statusPopup = document.getElementById('status-filter');
 
-    statusTh.addEventListener('click', (e) => {
+    statusTh.addEventListener('click', () => {
         statusPopup.classList.toggle('hidden');
     });
 
@@ -252,11 +301,10 @@ function setupFilter() {
         radio.addEventListener('change', (e) => {
             state.filterStatus = e.target.value;
             renderTable();
-            statusPopup.classList.add('hidden'); // Auto close on select
+            statusPopup.classList.add('hidden');
         });
     });
 
-    // Close status popup when clicking outside (re-using doc listener idea or adding new one)
     document.addEventListener('click', (e) => {
         if (!statusTh.contains(e.target) && !statusPopup.contains(e.target)) {
             statusPopup.classList.add('hidden');
@@ -265,12 +313,11 @@ function setupFilter() {
 }
 
 function setupSorting() {
-    // Visit Date
     const visitTh = document.getElementById('th-visit');
     const visitPopup = document.getElementById('visit-filter');
 
     visitTh.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return; // Don't toggle if clicking button
+        if (e.target.closest('button')) return;
         visitPopup.classList.toggle('hidden');
     });
 
@@ -287,7 +334,6 @@ function setupSorting() {
         visitPopup.classList.add('hidden');
     });
 
-    // Deadline
     const deadlineTh = document.getElementById('th-deadline');
     const deadlinePopup = document.getElementById('deadline-filter');
 
@@ -309,7 +355,6 @@ function setupSorting() {
         deadlinePopup.classList.add('hidden');
     });
 
-    // Close sorting popups when clicking outside
     document.addEventListener('click', (e) => {
         if (!visitTh.contains(e.target) && !visitPopup.contains(e.target)) {
             visitPopup.classList.add('hidden');
@@ -320,22 +365,21 @@ function setupSorting() {
     });
 }
 
+// [보안] 필터 옵션 렌더링도 textContent 사용
 function updateFilterOptions(query = "") {
     const container = document.getElementById('filter-options');
-    container.innerHTML = '';
+    container.innerHTML = ''; // 초기화
 
-    // Unique Channels and Search Filter
     const channels = [...new Set(state.reviews.map(r => r.channel))].sort();
-
     const filteredChannels = channels.filter(ch => ch.toLowerCase().includes(query.toLowerCase()));
 
     filteredChannels.forEach(ch => {
         const div = document.createElement('div');
         div.className = "text-sm p-1 hover:bg-gray-100 cursor-pointer rounded";
-        div.innerText = ch;
+        div.textContent = ch; // Safe
         div.onclick = () => {
             state.filterChannel = ch;
-            state.sortField = null; // Clear sort when filtering? Optional. Let's keep sort.
+            state.sortField = null;
             renderTable();
             document.getElementById('channel-filter').classList.add('hidden');
         };
@@ -343,6 +387,9 @@ function updateFilterOptions(query = "") {
     });
 
     if (filteredChannels.length === 0) {
-        container.innerHTML = '<div class="text-xs text-gray-400 p-1">검색 결과 없음</div>';
+        const div = document.createElement('div');
+        div.className = "text-xs text-gray-400 p-1";
+        div.textContent = "검색 결과 없음";
+        container.appendChild(div);
     }
 }
