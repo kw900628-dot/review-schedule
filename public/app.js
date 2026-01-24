@@ -528,9 +528,16 @@ function initResizer() {
     const rightSide = document.getElementById('list-area');
     const container = document.getElementById('main-container');
 
+    // [추가됨 1] 페이지 로드 시 저장된 너비가 있으면 즉시 적용
+    const savedWidth = localStorage.getItem('calendarLayoutWidth');
+    if (savedWidth) {
+        // 저장된 값이 전체 컨테이너보다 크지 않은지 등 안전장치 (선택사항)
+        // 여기서는 단순하게 적용합니다.
+        leftSide.style.width = savedWidth;
+    }
+
     // 현재 상태를 디폴트(최소 너비)로 설정
-    // getBoundingClientRect().width는 소수점까지 정확하게 가져옵니다.
-    const minLeftWidth = leftSide.getBoundingClientRect().width;
+    const minLeftWidth = leftSide.getBoundingClientRect().width; // 초기 로딩 시점의 2/3 지점 혹은 저장된 지점
 
     let x = 0;
     let leftWidth = 0;
@@ -539,7 +546,6 @@ function initResizer() {
         x = e.clientX;
         leftWidth = leftSide.getBoundingClientRect().width;
 
-        // 드래그 중 텍스트 선택 방지 및 커서 고정
         document.body.style.cursor = 'col-resize';
         document.body.style.userSelect = 'none';
 
@@ -552,19 +558,18 @@ function initResizer() {
         const newLeftWidth = leftWidth + dx;
         const containerWidth = container.getBoundingClientRect().width;
         
-        // 오른쪽 영역의 최소 너비 (날짜만 보일 정도: 200px)
+        // 오른쪽 영역의 최소 너비 (200px)
         const minRightWidth = 200; 
 
-        // 1. 왼쪽으로 이동 불가 (디폴트 너비보다 작아지면 무시)
-        if (newLeftWidth < minLeftWidth) return;
+        // 왼쪽 최소 너비 제한 (너무 작아지지 않게) -> 초기 로드 시점 기준이 아니라 절대값(예: 300px)으로 잡는 게 더 안전할 수 있음
+        // 여기서는 기존 로직 유지하되, 만약 저장된 값이 있어서 minLeftWidth가 변했다면 
+        // "절대적인 최소값(예: 400px)"을 하드코딩하는 것이 UX상 좋습니다.
+        if (newLeftWidth < 400) return; 
 
-        // 2. 오른쪽 최대 이동 제한 (리스트 영역이 최소 너비 이하로 줄어들면 무시)
+        // 오른쪽 최대 이동 제한
         if (containerWidth - newLeftWidth < minRightWidth) return;
 
-        // 너비 적용
         leftSide.style.width = `${newLeftWidth}px`;
-        // 리스트 영역은 flex-1이므로 자동으로 남은 공간을 차지하지만, 
-        // 확실한 동작을 위해 flex-grow 유지를 확인합니다.
     };
 
     const onMouseUp = () => {
@@ -573,6 +578,9 @@ function initResizer() {
 
         document.removeEventListener('mousemove', onMouseMove);
         document.removeEventListener('mouseup', onMouseUp);
+
+        // [추가됨 2] 드래그가 끝났을 때 현재 너비를 저장
+        localStorage.setItem('calendarLayoutWidth', leftSide.style.width);
     };
 
     resizer.addEventListener('mousedown', onMouseDown);
