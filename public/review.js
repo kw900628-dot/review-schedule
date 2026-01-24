@@ -87,8 +87,8 @@ function renderTable() {
 
         // 5. Visit Date (줄바꿈 처리를 위해 별도 로직)
         const tdDate = document.createElement('td');
-        tdDate.className = "p-4 text-red-500 font-bold whitespace-nowrap text-center";
-        if (r.visit_date) {
+        tdDate.className = "p-4 text-[#C43302] font-bold whitespace-nowrap text-center";        
+            if (r.visit_date) {
             const [datePart, timePart] = r.visit_date.split('T');
             tdDate.textContent = datePart;
             if (timePart) {

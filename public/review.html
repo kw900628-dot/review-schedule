@@ -22,41 +22,44 @@
     <main class="max-w-7xl mx-auto p-6 space-y-8">
 
         <section class="bg-white p-6 rounded-lg shadow-sm">
-            <form id="review-form" class="grid grid-cols-1 md:grid-cols-7 gap-4 items-end">
-                <div class="md:col-span-1">
-                    <label class="block text-xs text-gray-500 mb-1">채널</label>
-                    <input type="text" name="channel" placeholder="블로그/인스타"
+            <form id="review-form" class="flex flex-col md:flex-row gap-2 items-end">
+             <div class="flex-1 min-w-[100px]">
+                <label class="block text-xs text-gray-500 mb-1">채널</label>
+                <input type="text" name="channel" placeholder="블로그/인스타"
                         class="w-full p-2 border rounded text-sm focus:ring-2 focus:ring-green-300 outline-none">
-                </div>
-                <div class="md:col-span-1">
-                    <label class="block text-xs text-gray-500 mb-1">체험명</label>
-                    <input type="text" name="experience_name"
+            </div>
+            <div class="flex-[1.5] min-w-[120px]">
+                <label class="block text-xs text-gray-500 mb-1">체험명</label>
+                <input type="text" name="experience_name"
                         class="w-full p-2 border rounded text-sm focus:ring-2 focus:ring-green-300 outline-none">
-                </div>
-                <div class="md:col-span-1">
-                    <label class="block text-xs text-gray-500 mb-1">제공 내역</label>
-                    <input type="text" name="provided_item"
+            </div>
+            <div class="flex-1 min-w-[100px]">
+                <label class="block text-xs text-gray-500 mb-1">제공 내역</label>
+                <input type="text" name="provided_item"
                         class="w-full p-2 border rounded text-sm focus:ring-2 focus:ring-green-300 outline-none">
-                </div>
-                <div class="md:col-span-1">
-                    <label class="block text-xs text-gray-500 mb-1">방문시 주의</label>
-                    <input type="text" name="caution"
+            </div>
+            <div class="flex-1 min-w-[100px]">
+                <label class="block text-xs text-gray-500 mb-1">방문시 주의</label>
+                <input type="text" name="caution"
                         class="w-full p-2 border rounded text-sm focus:ring-2 focus:ring-green-300 outline-none">
-                </div>
-                <div class="md:col-span-1">
-                    <label class="block text-xs text-gray-500 mb-1">방문예정일</label>
-                    <input type="datetime-local" name="visit_date"
-                        class="w-full p-2 border rounded text-sm focus:ring-2 focus:ring-green-300 outline-none text-red-500 font-bold">
-                </div>
-                <div class="md:col-span-1">
-                    <label class="block text-xs text-gray-500 mb-1">등록기한</label>
-                    <input type="date" name="deadline"
-                        class="w-full p-2 border rounded text-sm focus:ring-2 focus:ring-green-300 outline-none text-blue-500 font-bold">
-                </div>
-                <div class="md:col-span-1">
-                    <button type="submit"
-                        class="w-full bg-green-500 text-white px-2 py-2 rounded h-10 hover:bg-green-600 font-bold whitespace-nowrap shadow-md">추가</button>
-                </div>
+            </div>
+    
+            <div class="w-[210px] flex-none">
+                <label class="block text-xs text-gray-500 mb-1">방문예정일</label>
+                <input type="datetime-local" name="visit_date" max="9999-12-31T23:59"
+                     class="w-full p-2 border rounded text-sm focus:ring-2 focus:ring-green-300 outline-none font-bold text-[#C43302]">
+            </div>
+    
+            <div class="w-[150px] flex-none">
+                <label class="block text-xs text-gray-500 mb-1">등록기한</label>
+                <input type="date" name="deadline" max="9999-12-31"
+                    class="w-full p-2 border rounded text-sm focus:ring-2 focus:ring-green-300 outline-none text-blue-500 font-bold">
+            </div>
+    
+            <div class="w-auto flex-none">
+                <button type="submit"
+                        class="bg-green-500 text-white px-6 py-2 rounded h-10 hover:bg-green-600 font-bold whitespace-nowrap shadow-md">추가</button>
+            </div>
             </form>
         </section>
 
