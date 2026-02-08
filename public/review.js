@@ -2,7 +2,7 @@
 const state = {
     reviews: [],
     filterChannel: null,
-    filterStatus: 'all',
+    filterStatus: 'unreviewed',
     sortOrder: null,
     sortField: null
 };
@@ -87,8 +87,8 @@ function renderTable() {
 
         // 5. Visit Date (줄바꿈 처리를 위해 별도 로직)
         const tdDate = document.createElement('td');
-        tdDate.className = "p-4 text-[#C43302] font-bold whitespace-nowrap text-center";        
-            if (r.visit_date) {
+        tdDate.className = "p-4 text-[#C43302] font-bold whitespace-nowrap text-center";
+        if (r.visit_date) {
             const [datePart, timePart] = r.visit_date.split('T');
             tdDate.textContent = datePart;
             if (timePart) {
@@ -118,7 +118,7 @@ function renderTable() {
         // 8. Actions (Buttons)
         const tdActions = document.createElement('td');
         tdActions.className = "p-4 text-center flex justify-center gap-2";
-        
+
         const btnEdit = document.createElement('button');
         btnEdit.textContent = "✎";
         btnEdit.className = "text-gray-500 hover:text-blue-500 transition";
