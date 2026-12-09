@@ -22,7 +22,11 @@ export async function onRequest(context) {
   try {
     const base64Credentials = authHeader.split(" ")[1];
     const credentials = atob(base64Credentials); // "user:password"
-    const [user, pass] = credentials.split(":");
+    // 첫 번째 ':'에서만 나눔 → 비밀번호에 ':'가 들어 있어도 로그인 가능
+    const sep = credentials.indexOf(":");
+    if (sep < 0) throw new Error("Invalid credentials format");
+    const user = credentials.slice(0, sep);
+    const pass = credentials.slice(sep + 1);
 
     // 정해둔 아이디/비번과 일치하는지 확인
     if (user === env.ADMIN_USER && pass === env.ADMIN_PASSWORD) {

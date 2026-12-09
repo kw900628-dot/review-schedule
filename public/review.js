@@ -175,11 +175,15 @@ function setupForm() {
         const provided_item = document.getElementById('edit-provided').value;
         const visit_date = document.getElementById('edit-visit-date').value;
 
+        // 캘린더에서 골라 둔 색이 초기화되지 않도록 기존 색을 함께 보냄
+        const original = state.reviews.find(r => String(r.id) === String(id));
+        const color_hex = original ? original.color_hex : undefined;
+
         try {
             const res = await fetch('/api/reviews', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id, channel, experience_name, deadline, caution, provided_item, visit_date })
+                body: JSON.stringify({ id, channel, experience_name, deadline, caution, provided_item, visit_date, color_hex })
             });
 
             if (res.ok) {
@@ -279,11 +283,13 @@ function setupFilter() {
         state.sortOrder = 'asc';
         state.sortField = 'channel';
         renderTable();
+        popup.classList.add('hidden'); // 정렬 후 필터 창 닫기
     });
     sortDescBtn.addEventListener('click', () => {
         state.sortOrder = 'desc';
         state.sortField = 'channel';
         renderTable();
+        popup.classList.add('hidden'); // 정렬 후 필터 창 닫기
     });
 
     searchInput.addEventListener('input', (e) => {

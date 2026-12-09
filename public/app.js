@@ -1,8 +1,20 @@
 // public/app.js
 
+// 연도 목록: holidays.js에 적힌 연도를 그대로 사용 (오름차순)
+const YEARS = Object.keys(HOLIDAYS).map(Number).sort((a, b) => a - b);
+
+// 처음 열 때 보여 줄 연도: 올해가 목록에 있으면 올해, 없으면 목록의 마지막 연도
+function getDefaultYear() {
+    const thisYear = new Date().getFullYear();
+    return YEARS.includes(thisYear) ? thisYear : YEARS[YEARS.length - 1];
+}
+
+// 기본 팔레트 색 (index.html의 버튼과 동일)
+const DEFAULT_TASK_COLOR = '#FFADAD';
+
 // State Management
 const state = {
-    currentYear: 2026,
+    currentYear: getDefaultYear(),
     selectedDate: null,
     tasks: [], // 전체 데이터 캐싱
     reviews: [], // 리뷰 데이터 캐싱
@@ -14,37 +26,42 @@ const calendarContainer = document.getElementById('calendar-container');
 const taskListContainer = document.getElementById('task-list');
 const modal = document.getElementById('task-modal');
 const taskForm = document.getElementById('task-form');
-const btn2026 = document.getElementById('btn-2026');
-const btn2027 = document.getElementById('btn-2027');
+const yearButtonsContainer = document.getElementById('year-buttons');
 
 // --- Initialization ---
 document.addEventListener('DOMContentLoaded', () => {
     initYearButtons();
     initModal();
-    loadYearData(state.currentYear);
+    switchYear(state.currentYear);
     initResizer();
 });
 
 // --- Year Toggle Logic  ---
+const ACTIVE_YEAR_CLASS = "px-4 py-2 bg-blue-600 rounded hover:bg-blue-700 transition font-medium";
+const INACTIVE_YEAR_CLASS = "px-4 py-2 bg-blue-400 rounded hover:bg-blue-500 transition font-medium opacity-70";
+
 function initYearButtons() {
-    btn2026.addEventListener('click', () => switchYear(2026));
-    btn2027.addEventListener('click', () => switchYear(2027));
+    yearButtonsContainer.innerHTML = '';
+    YEARS.forEach(year => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.year = year;
+        btn.innerText = `${year}년`;
+        btn.className = INACTIVE_YEAR_CLASS;
+        btn.addEventListener('click', () => switchYear(year));
+        yearButtonsContainer.appendChild(btn);
+    });
+}
+
+function highlightYearButton(year) {
+    Array.from(yearButtonsContainer.children).forEach(btn => {
+        btn.className = Number(btn.dataset.year) === year ? ACTIVE_YEAR_CLASS : INACTIVE_YEAR_CLASS;
+    });
 }
 
 async function switchYear(year) {
     state.currentYear = year;
-    // UI Update
-    if (year === 2026) {
-        btn2026.classList.replace('bg-blue-400', 'bg-blue-600');
-        btn2026.classList.remove('opacity-70');
-        btn2027.classList.replace('bg-blue-600', 'bg-blue-400');
-        btn2027.classList.add('opacity-70');
-    } else {
-        btn2027.classList.replace('bg-blue-400', 'bg-blue-600');
-        btn2027.classList.remove('opacity-70');
-        btn2026.classList.replace('bg-blue-600', 'bg-blue-400');
-        btn2026.classList.add('opacity-70');
-    }
+    highlightYearButton(year);
 
     document.getElementById('calendar-title').innerText = `${year}년 캘린더`;
     state.selectedDate = null;
@@ -52,6 +69,20 @@ async function switchYear(year) {
     taskListContainer.innerHTML = '<div class="text-center text-gray-400 mt-10">날짜를 선택해주세요.</div>';
 
     await loadYearData(year);
+}
+
+// --- Color Helpers ---
+// 배경색이 어두우면 흰 글자, 밝으면 진회색 글자를 돌려줍니다.
+function getTextColor(hex) {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+    if (!m) return '#374151';
+    const [r, g, b] = [m[1], m[2], m[3]].map(v => parseInt(v, 16));
+    const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+    return brightness >= 150 ? '#374151' : '#FFFFFF';
+}
+
+function sameColor(a, b) {
+    return (a || '').toLowerCase() === (b || '').toLowerCase();
 }
 
 // --- Data Fetching ---
@@ -79,37 +110,10 @@ async function loadYearData(year) {
 }
 
 // --- Calendar Rendering ---
-// Holiday Data (Hardcoded for 2026, 2027)
-const holidays = {
-    "2026-01-01": "신정",
-    "2026-02-16": "설날 연휴", "2026-02-17": "설날", "2026-02-18": "설날 연휴", "2026-02-19": "대체공휴일",
-    "2026-03-01": "삼일절", "2026-03-02": "대체공휴일",
-    "2026-05-05": "어린이날", "2026-05-06": "대체공휴일",
-    "2026-05-24": "부처님오신날", "2026-05-25": "대체공휴일",
-    "2026-06-06": "현충일",
-    "2026-08-15": "광복절",
-    "2026-09-24": "추석 연휴", "2026-09-25": "추석", "2026-09-26": "추석 연휴",
-    "2026-10-03": "개천절", "2026-10-05": "대체공휴일",
-    "2026-10-09": "한글날",
-    "2026-12-25": "성탄절",
-    // 2027 (Brief set for example)
-    "2027-01-01": "신정",
-    "2027-02-06": "설날 연휴", "2027-02-07": "설날", "2027-02-08": "설날 연휴", "2027-02-09": "대체공휴일",
-    "2027-03-01": "삼일절",
-    "2027-05-05": "어린이날",
-    "2027-05-13": "부처님오신날",
-    "2027-06-06": "현충일",
-    "2027-08-15": "광복절", "2027-08-16": "대체공휴일",
-    "2027-09-14": "추석 연휴", "2027-09-15": "추석", "2027-09-16": "추석 연휴",
-    "2027-10-03": "개천절", "2027-10-04": "대체공휴일",
-    "2027-10-09": "한글날",
-    "2027-12-25": "성탄절"
-};
-
-// --- Calendar Rendering ---
-// --- Calendar Rendering ---
+// 공휴일 데이터는 holidays.js에서 관리합니다.
 function renderCalendar(year) {
     calendarContainer.innerHTML = '';
+    const holidays = HOLIDAYS[year] || {};
 
     for (let month = 0; month < 12; month++) {
         const monthDiv = document.createElement('div');
@@ -223,7 +227,7 @@ function renderCalendar(year) {
                     taskItem.className = "w-full text-left text-[10px] p-0.5 mb-0.5 rounded truncate hover:brightness-90 cursor-pointer transition";
                     
                     taskItem.style.backgroundColor = e.color_hex;
-                    taskItem.style.color = "#374151";
+                    taskItem.style.color = getTextColor(e.color_hex);
 
                     const timeStr = `${e.ampm === 'AM' ? '오전' : '오후'} ${e.hour}:${String(e.minute).padStart(2, '0')}`;
                     taskItem.innerText = `${timeStr} ${e.content}`;
@@ -297,17 +301,18 @@ function updateList(dateStr, preCalculatedEvents = null) {
     events.forEach(e => {
         const item = document.createElement('div');
         item.style.backgroundColor = e.color_hex;
+        item.style.color = getTextColor(e.color_hex); // 어두운 배경이면 흰 글자
         item.className = "p-3 rounded shadow-sm flex justify-between items-start group transition hover:shadow-md";
 
         const contentDiv = document.createElement('div');
         contentDiv.className = "flex-1 mr-2 overflow-hidden";
 
         const timeSpan = document.createElement('div');
-        timeSpan.className = "text-xs font-bold text-gray-600 mb-1";
+        timeSpan.className = "text-xs font-bold opacity-80 mb-1";
         timeSpan.innerText = `${e.ampm} ${String(e.hour).padStart(2, '0')}:${String(e.minute).padStart(2, '0')}`;
 
         const textSpan = document.createElement('div');
-        textSpan.className = "text-base font-medium text-gray-800 truncate";
+        textSpan.className = "text-base font-medium truncate";
         textSpan.innerText = e.content;
 
         contentDiv.appendChild(timeSpan);
@@ -321,12 +326,12 @@ function updateList(dateStr, preCalculatedEvents = null) {
 
             const editBtn = document.createElement('button');
             editBtn.innerHTML = '✎';
-            editBtn.className = "text-gray-600 hover:text-blue-600";
+            editBtn.className = "hover:opacity-60 transition";
             editBtn.onclick = (evt) => { evt.stopPropagation(); openModal(dateStr, e); };
 
             const delBtn = document.createElement('button');
             delBtn.innerHTML = '🗑';
-            delBtn.className = "text-gray-600 hover:text-red-600";
+            delBtn.className = "hover:opacity-60 transition";
             delBtn.onclick = (evt) => { evt.stopPropagation(); deleteTask(e.id); };
 
             actions.appendChild(editBtn);
@@ -340,13 +345,13 @@ function updateList(dateStr, preCalculatedEvents = null) {
             // Edit Review Button
             const editBtn = document.createElement('button');
             editBtn.innerHTML = '✎';
-            editBtn.className = "text-gray-600 hover:text-green-600";
+            editBtn.className = "hover:opacity-60 transition";
             editBtn.onclick = (evt) => { evt.stopPropagation(); openModal(dateStr, e, 'review'); };
 
             const linkBtn = document.createElement('button');
             linkBtn.innerHTML = '🔗';
             linkBtn.title = "리뷰 관리로 이동";
-            linkBtn.className = "text-gray-600 hover:text-green-600";
+            linkBtn.className = "hover:opacity-60 transition";
             linkBtn.onclick = (evt) => { evt.stopPropagation(); location.href = 'review.html'; };
 
             actions.appendChild(editBtn);
@@ -363,21 +368,45 @@ function initModal() {
     // Close modal logic
     document.getElementById('btn-cancel').addEventListener('click', closeModal);
 
-    // Color Palette Selection
+    // Color Palette Selection (기본 팔레트 버튼)
     const palette = document.getElementById('color-palette');
-    const colorInput = document.getElementById('task-color');
     palette.addEventListener('click', (e) => {
         if (e.target.tagName === 'BUTTON') {
-            // Remove rings from all
-            Array.from(palette.children).forEach(c => c.classList.remove('ring-gray-400', 'ring-offset-2'));
-            // Add ring to selected
-            e.target.classList.add('ring-gray-400', 'ring-offset-2');
-            colorInput.value = e.target.dataset.color;
+            selectColor(e.target.dataset.color);
         }
     });
 
+    // 직접 고르기 (브라우저 기본 색 선택 창)
+    const customInput = document.getElementById('custom-color');
+    customInput.addEventListener('input', (e) => selectColor(e.target.value));
+
     // Form Submit
     taskForm.addEventListener('submit', handleTaskSubmit);
+}
+
+// 색을 선택 상태로 만들고, 테두리 표시와 미리보기를 갱신합니다.
+function selectColor(color) {
+    const palette = document.getElementById('color-palette');
+    const customWrap = document.getElementById('custom-color-wrap');
+    const customInput = document.getElementById('custom-color');
+    const preview = document.getElementById('color-preview');
+
+    document.getElementById('task-color').value = color;
+
+    // 기본 팔레트에 있는 색이면 그 버튼에, 없으면 '직접 고르기'에 테두리 표시
+    let matched = false;
+    Array.from(palette.querySelectorAll('button')).forEach(btn => {
+        const isMatch = sameColor(btn.dataset.color, color);
+        btn.classList.toggle('ring-gray-400', isMatch);
+        btn.classList.toggle('ring-offset-2', isMatch);
+        if (isMatch) matched = true;
+    });
+    customWrap.classList.toggle('ring-gray-400', !matched);
+    customWrap.classList.toggle('ring-offset-2', !matched);
+    customInput.value = color.toLowerCase();
+
+    preview.style.backgroundColor = color;
+    preview.style.color = getTextColor(color);
 }
 
 function openModal(dateStr, taskToEdit = null, type = 'task') {
@@ -394,27 +423,14 @@ function openModal(dateStr, taskToEdit = null, type = 'task') {
         document.getElementById('task-ampm').value = taskToEdit.ampm;
         document.getElementById('task-hour').value = taskToEdit.hour;
         document.getElementById('task-minute').value = taskToEdit.minute;
-        document.getElementById('task-color').value = taskToEdit.color_hex || '#FFADAD'; // Fallback
-
-        // Highlight chosen color
-        const palette = document.getElementById('color-palette');
-        Array.from(palette.children).forEach(c => {
-            c.classList.remove('ring-gray-400', 'ring-offset-2');
-            if (c.dataset.color === (taskToEdit.color_hex || '#FFADAD')) {
-                c.classList.add('ring-gray-400', 'ring-offset-2');
-            }
-        });
+        selectColor(taskToEdit.color_hex || DEFAULT_TASK_COLOR); // 저장된 색 표시 (직접 고른 색 포함)
 
     } else {
         state.editingType = 'task'; // New is always task
         state.currentTaskEditId = null;
         document.getElementById('modal-title').innerText = "할일 입력";
         taskForm.reset();
-        document.getElementById('task-color').value = '#FFADAD'; // Default
-
-        // Reset rings
-        const palette = document.getElementById('color-palette');
-        Array.from(palette.children).forEach(c => c.classList.remove('ring-gray-400', 'ring-offset-2'));
+        selectColor(DEFAULT_TASK_COLOR); // Default
     }
 }
 
@@ -432,10 +448,14 @@ async function handleTaskSubmit(e) {
     const minute = document.getElementById('task-minute').value;
     const color = document.getElementById('task-color').value;
 
-    // Validation [cite: 7]
+    // Validation
+    if (!content.trim()) { alert("내용을 입력해주세요."); return; }
     if (content.length > 150) { alert("150자 이내로 입력해주세요."); return; }
-    if (hour < 0 || hour > 12) { alert("시간 형식이 올바르지 않습니다."); return; }
-    if (minute < 0 || minute > 60) { alert("분 형식이 올바르지 않습니다."); return; }
+    if (hour === '' || minute === '') { alert("시간과 분을 모두 입력해주세요."); return; }
+    const hourNum = Number(hour);
+    const minuteNum = Number(minute);
+    if (!Number.isInteger(hourNum) || hourNum < 0 || hourNum > 12) { alert("시간은 0~12 사이로 입력해주세요."); return; }
+    if (!Number.isInteger(minuteNum) || minuteNum < 0 || minuteNum > 59) { alert("분은 0~59 사이로 입력해주세요."); return; }
 
     const isReview = state.editingType === 'review';
 
@@ -448,11 +468,11 @@ async function handleTaskSubmit(e) {
         // Note: state.selectedDate is YYYY-MM-DD
         // We need YYYY-MM-DDTHH:mm
         // Convert 12h to 24h
-        let h = parseInt(hour);
+        let h = hourNum;
         if (ampm === 'PM' && h !== 12) h += 12;
         if (ampm === 'AM' && h === 12) h = 0;
 
-        const visit_date = `${state.selectedDate}T${String(h).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+        const visit_date = `${state.selectedDate}T${String(h).padStart(2, '0')}:${String(minuteNum).padStart(2, '0')}`;
 
         const payload = {
             id: state.currentTaskEditId,
@@ -485,7 +505,7 @@ async function handleTaskSubmit(e) {
         // Standard Task Logic
         const payload = {
             date_str: state.selectedDate,
-            ampm, hour, minute, content, color_hex: color,
+            ampm, hour: hourNum, minute: minuteNum, content, color_hex: color,
             id: state.currentTaskEditId
         };
         const method = state.currentTaskEditId ? 'PUT' : 'POST';
