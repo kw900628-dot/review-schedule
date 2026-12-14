@@ -32,8 +32,10 @@ const yearButtonsContainer = document.getElementById('year-buttons');
 document.addEventListener('DOMContentLoaded', () => {
     initYearButtons();
     initModal();
-    switchYear(state.currentYear);
     initResizer();
+    document.getElementById('upcoming-close').addEventListener('click', closeUpcomingPopup);
+    // 첫 화면을 그린 뒤 앞으로 7일 일정 팝업 표시 (연도 버튼을 바꿀 때는 뜨지 않음)
+    switchYear(state.currentYear).then(showUpcomingPopup);
 });
 
 // --- Year Toggle Logic  ---
@@ -70,6 +72,12 @@ async function switchYear(year) {
 
     await loadYearData(year);
     scrollToCurrentMonth(year);
+
+    // 올해 캘린더면 오른쪽 목록에 오늘 일정을 바로 표시
+    const today = new Date();
+    if (year === today.getFullYear()) {
+        updateList(toDateStr(today));
+    }
 }
 
 // 올해 캘린더면 이번 달 위치로, 다른 연도면 1월(맨 위)로 이동합니다.
@@ -277,38 +285,134 @@ function renderCalendar(year) {
     }
 }
 
+// --- Event Helpers ---
+// 날짜를 'YYYY-MM-DD' 문자열로 (한국 시간 기준, toISOString은 UTC라 쓰지 않음)
+function toDateStr(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// 하루치 일정(할일 + 리뷰 방문일)을 시간순으로 모아 돌려줍니다.
+function getEventsForDate(dateStr, tasks = state.tasks) {
+    const dayTasks = tasks.filter(t => t.date_str === dateStr).map(t => ({ ...t, type: 'task' }));
+    const dayReviews = state.reviews
+        .filter(r => r.visit_date && r.visit_date.startsWith(dateStr))
+        .map(r => {
+            const dt = new Date(r.visit_date);
+            const h = dt.getHours();
+            const m = dt.getMinutes();
+            return {
+                id: r.id,
+                type: 'review',
+                content: r.experience_name,
+                hour: h > 12 ? h - 12 : (h === 0 ? 12 : h),
+                minute: m,
+                ampm: h >= 12 ? 'PM' : 'AM',
+                color_hex: r.color_hex || '#bbf7d0',
+                original_date: r.visit_date
+            };
+        });
+    const events = [...dayTasks, ...dayReviews];
+    const toMinutes = e => (e.ampm === 'PM' && e.hour !== 12 ? parseInt(e.hour) + 12 : (e.ampm === 'AM' && e.hour === 12 ? 0 : parseInt(e.hour))) * 60 + parseInt(e.minute);
+    events.sort((a, b) => toMinutes(a) - toMinutes(b));
+    return events;
+}
+
+// --- 앞으로 7일 일정 팝업 (접속할 때 한 번) ---
+async function showUpcomingPopup() {
+    const today = new Date();
+    const days = [];
+    for (let i = 1; i <= 7; i++) {
+        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+        days.push({ offset: i, date: d, dateStr: toDateStr(d) });
+    }
+
+    // 범위에 걸친 연도의 할일 가져오기 (12월 말이면 다음 해 1월까지 포함)
+    const years = [...new Set(days.map(d => d.date.getFullYear()))];
+    let tasks = [];
+    try {
+        for (const y of years) {
+            if (y === state.currentYear) {
+                tasks = tasks.concat(state.tasks);
+            } else {
+                const res = await fetch(`/api/tasks?year=${y}`);
+                if (res.ok) tasks = tasks.concat(await res.json());
+            }
+        }
+    } catch (err) {
+        console.error("Upcoming popup load error:", err);
+        return; // 팝업은 부가 기능이라 실패해도 조용히 넘어감
+    }
+
+    const groups = days
+        .map(d => ({ ...d, events: getEventsForDate(d.dateStr, tasks) }))
+        .filter(g => g.events.length > 0);
+
+    if (groups.length === 0) return; // 일정이 없으면 팝업을 띄우지 않음
+
+    const week = ['일', '월', '화', '수', '목', '금', '토'];
+    const fmt = d => `${d.getMonth() + 1}/${d.getDate()}(${week[d.getDay()]})`;
+    document.getElementById('upcoming-range').innerText = `${fmt(days[0].date)} ~ ${fmt(days[6].date)}`;
+
+    const list = document.getElementById('upcoming-list');
+    list.innerHTML = '';
+    groups.forEach(g => {
+        const section = document.createElement('div');
+
+        const header = document.createElement('div');
+        header.className = "flex items-center justify-between text-sm font-bold text-gray-700 mb-1.5";
+        const dateLabel = document.createElement('span');
+        dateLabel.innerText = `${g.date.getMonth() + 1}월 ${g.date.getDate()}일 (${week[g.date.getDay()]})`;
+        const dLabel = document.createElement('span');
+        dLabel.className = "text-xs font-medium text-blue-600";
+        dLabel.innerText = g.offset === 1 ? '내일' : `${g.offset}일 후`;
+        header.append(dateLabel, dLabel);
+        section.appendChild(header);
+
+        g.events.forEach(e => {
+            const item = document.createElement('div');
+            item.className = "flex items-center gap-2 px-3 py-2 mb-1 rounded text-sm";
+            item.style.backgroundColor = e.color_hex;
+            item.style.color = getTextColor(e.color_hex);
+
+            const time = document.createElement('span');
+            time.className = "text-xs font-bold opacity-80 whitespace-nowrap";
+            time.innerText = `${e.ampm === 'AM' ? '오전' : '오후'} ${e.hour}:${String(e.minute).padStart(2, '0')}`;
+
+            const text = document.createElement('span');
+            text.className = "flex-1 truncate";
+            text.innerText = e.content;
+            text.title = e.content;
+
+            item.append(time, text);
+            if (e.type === 'review') {
+                const tag = document.createElement('span');
+                tag.className = "text-[10px] px-1.5 py-0.5 rounded bg-white bg-opacity-60 text-gray-700 whitespace-nowrap";
+                tag.innerText = '리뷰';
+                item.appendChild(tag);
+            }
+            section.appendChild(item);
+        });
+        list.appendChild(section);
+    });
+
+    const modalEl = document.getElementById('upcoming-modal');
+    modalEl.classList.remove('hidden');
+    modalEl.classList.add('flex');
+    document.getElementById('upcoming-close').focus();
+}
+
+function closeUpcomingPopup() {
+    const modalEl = document.getElementById('upcoming-modal');
+    modalEl.classList.add('hidden');
+    modalEl.classList.remove('flex');
+}
+
 // --- List Logic ---
 function updateList(dateStr, preCalculatedEvents = null) {
     state.selectedDate = dateStr;
     document.getElementById('selected-date-display').innerText = dateStr;
 
-    let events = preCalculatedEvents;
-    if (!events) {
-        const dayTasks = state.tasks.filter(t => t.date_str === dateStr).map(t => ({ ...t, type: 'task' }));
-        const dayReviews = state.reviews
-            .filter(r => r.visit_date && r.visit_date.startsWith(dateStr))
-            .map(r => {
-                const dt = new Date(r.visit_date);
-                const h = dt.getHours();
-                const m = dt.getMinutes();
-                return {
-                    id: r.id,
-                    type: 'review',
-                    content: r.experience_name,
-                    hour: h > 12 ? h - 12 : (h === 0 ? 12 : h),
-                    minute: m,
-                    ampm: h >= 12 ? 'PM' : 'AM',
-                    color_hex: r.color_hex || '#bbf7d0',
-                    original_date: r.visit_date
-                };
-            });
-        events = [...dayTasks, ...dayReviews];
-        events.sort((a, b) => {
-            const timeA = (a.ampm === 'PM' && a.hour !== 12 ? parseInt(a.hour) + 12 : (a.ampm === 'AM' && a.hour === 12 ? 0 : parseInt(a.hour))) * 60 + parseInt(a.minute);
-            const timeB = (b.ampm === 'PM' && b.hour !== 12 ? parseInt(b.hour) + 12 : (b.ampm === 'AM' && b.hour === 12 ? 0 : parseInt(b.hour))) * 60 + parseInt(b.minute);
-            return timeA - timeB;
-        });
-    }
+    const events = preCalculatedEvents || getEventsForDate(dateStr);
 
     taskListContainer.innerHTML = '';
 

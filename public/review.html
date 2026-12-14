@@ -15,8 +15,13 @@
     <header
         class="bg-green-100 border-b border-green-200 p-4 flex justify-center items-center sticky top-0 z-10 relative">
         <h1 class="text-xl font-bold text-green-900">리뷰 관리</h1>
-        <button onclick="location.href='index.html'"
-            class="absolute right-4 bg-white text-green-700 px-4 py-2 rounded font-bold hover:bg-green-50 transition shadow-sm border border-green-200">캘린더</button>
+        <div class="absolute right-4 flex gap-2">
+            <!-- 등록된 리뷰 전체를 엑셀(.xlsx)로 내려받기 (백업용) -->
+            <button type="button" id="btn-export-excel"
+                class="bg-white text-green-700 px-4 py-2 rounded font-bold hover:bg-green-50 transition shadow-sm border border-green-200 disabled:opacity-60 disabled:cursor-wait">엑셀 다운로드</button>
+            <button onclick="location.href='index.html'"
+                class="bg-white text-green-700 px-4 py-2 rounded font-bold hover:bg-green-50 transition shadow-sm border border-green-200">캘린더</button>
+        </div>
     </header>
 
     <main class="max-w-7xl mx-auto p-6 space-y-8">

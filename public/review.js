@@ -12,7 +12,81 @@ document.addEventListener('DOMContentLoaded', () => {
     setupForm();
     setupFilter();
     setupSorting();
+    document.getElementById('btn-export-excel').addEventListener('click', exportReviewsToExcel);
 });
+
+// --- 엑셀 다운로드 (백업용) ---
+// 엑셀 파일을 만드는 라이브러리(SheetJS)는 버튼을 누를 때만 불러옵니다.
+const SHEETJS_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+
+function loadSheetJS() {
+    if (window.XLSX) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = SHEETJS_URL;
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('엑셀 라이브러리를 불러오지 못했습니다.'));
+        document.head.appendChild(s);
+    });
+}
+
+async function exportReviewsToExcel() {
+    const btn = document.getElementById('btn-export-excel');
+    const label = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = '내보내는 중…';
+
+    try {
+        // 화면 필터와 상관없이 서버에서 전체 목록을 새로 받아옴
+        const [res] = await Promise.all([fetch('/api/reviews'), loadSheetJS()]);
+        if (!res.ok) throw new Error('리뷰 목록을 불러오지 못했습니다.');
+        const reviews = await res.json();
+
+        const pad = n => String(n).padStart(2, '0');
+        const fmtVisit = v => v ? v.replace('T', ' ') : '';
+        const fmtCreated = sec => {
+            if (!sec) return '';
+            const d = new Date(Number(sec) * 1000);
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        };
+
+        // 오래된 순(번호순)으로 정렬
+        const rows = reviews
+            .slice()
+            .sort((a, b) => a.id - b.id)
+            .map(r => ({
+                '번호': r.id,
+                '채널': r.channel || '',
+                '체험명': r.experience_name || '',
+                '제공 내역': r.provided_item || '',
+                '방문시 주의': r.caution || '',
+                '방문예정일': fmtVisit(r.visit_date),
+                '등록기한': r.deadline || '',
+                '완료': r.is_reviewed ? '완료' : '미완료',
+                '색상': r.color_hex || '',
+                '입력일시': fmtCreated(r.created_at)
+            }));
+
+        // 화면 표와 같은 이름·순서 (앞에 번호, 뒤에 색상·입력일시 추가)
+        const headers = ['번호', '채널', '체험명', '제공 내역', '방문시 주의', '방문예정일', '등록기한', '완료', '색상', '입력일시'];
+        const sheet = XLSX.utils.json_to_sheet(rows, { header: headers });
+        sheet['!cols'] = [6, 12, 40, 30, 30, 18, 12, 8, 10, 18].map(w => ({ wch: w })); // 열 너비
+        sheet['!autofilter'] = { ref: sheet['!ref'] || 'A1:J1' }; // 머리글에 필터 버튼
+
+        const book = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(book, sheet, '리뷰 목록');
+
+        const t = new Date();
+        const fileName = `리뷰목록_${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}.xlsx`;
+        XLSX.writeFile(book, fileName);
+    } catch (err) {
+        console.error('Excel export error:', err);
+        alert(`엑셀 다운로드에 실패했습니다.\n${err.message}`);
+    } finally {
+        btn.disabled = false;
+        btn.innerText = label;
+    }
+}
 
 async function loadReviews() {
     try {
