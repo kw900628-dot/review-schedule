@@ -1,0 +1,626 @@
+// public/app.js
+
+// 연도 목록: holidays.js에 적힌 연도를 그대로 사용 (오름차순)
+const YEARS = Object.keys(HOLIDAYS).map(Number).sort((a, b) => a - b);
+
+// 처음 열 때 보여 줄 연도: 올해가 목록에 있으면 올해, 없으면 목록의 마지막 연도
+function getDefaultYear() {
+    const thisYear = new Date().getFullYear();
+    return YEARS.includes(thisYear) ? thisYear : YEARS[YEARS.length - 1];
+}
+
+// 기본 팔레트 색 (index.html의 버튼과 동일)
+const DEFAULT_TASK_COLOR = '#FFADAD';
+
+// State Management
+const state = {
+    currentYear: getDefaultYear(),
+    selectedDate: null,
+    tasks: [], // 전체 데이터 캐싱
+    reviews: [], // 리뷰 데이터 캐싱
+    currentTaskEditId: null
+};
+
+// DOM Elements
+const calendarContainer = document.getElementById('calendar-container');
+const taskListContainer = document.getElementById('task-list');
+const modal = document.getElementById('task-modal');
+const taskForm = document.getElementById('task-form');
+const yearButtonsContainer = document.getElementById('year-buttons');
+
+// --- Initialization ---
+document.addEventListener('DOMContentLoaded', () => {
+    initYearButtons();
+    initModal();
+    switchYear(state.currentYear);
+    initResizer();
+});
+
+// --- Year Toggle Logic  ---
+const ACTIVE_YEAR_CLASS = "px-4 py-2 bg-blue-600 rounded hover:bg-blue-700 transition font-medium";
+const INACTIVE_YEAR_CLASS = "px-4 py-2 bg-blue-400 rounded hover:bg-blue-500 transition font-medium opacity-70";
+
+function initYearButtons() {
+    yearButtonsContainer.innerHTML = '';
+    YEARS.forEach(year => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.year = year;
+        btn.innerText = `${year}년`;
+        btn.className = INACTIVE_YEAR_CLASS;
+        btn.addEventListener('click', () => switchYear(year));
+        yearButtonsContainer.appendChild(btn);
+    });
+}
+
+function highlightYearButton(year) {
+    Array.from(yearButtonsContainer.children).forEach(btn => {
+        btn.className = Number(btn.dataset.year) === year ? ACTIVE_YEAR_CLASS : INACTIVE_YEAR_CLASS;
+    });
+}
+
+async function switchYear(year) {
+    state.currentYear = year;
+    highlightYearButton(year);
+
+    document.getElementById('calendar-title').innerText = `${year}년 캘린더`;
+    state.selectedDate = null;
+    document.getElementById('selected-date-display').innerText = "날짜를 선택하세요";
+    taskListContainer.innerHTML = '<div class="text-center text-gray-400 mt-10">날짜를 선택해주세요.</div>';
+
+    await loadYearData(year);
+    scrollToCurrentMonth(year);
+}
+
+// 올해 캘린더면 이번 달 위치로, 다른 연도면 1월(맨 위)로 이동합니다.
+// (연도를 바꿀 때와 처음 접속할 때만 실행 — 일정 저장 후에는 보던 위치 유지)
+function scrollToCurrentMonth(year) {
+    const area = document.getElementById('calendar-area');
+    const today = new Date();
+    let top = 0;
+
+    if (year === today.getFullYear()) {
+        const monthDiv = document.getElementById(`month-${today.getMonth()}`);
+        if (monthDiv) {
+            top = monthDiv.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop - 16;
+        }
+    }
+    // 'instant': 처음 열 때 1월부터 쭉 스크롤되는 모습 없이 바로 이동
+    area.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
+}
+
+// --- Color Helpers ---
+// 배경색이 어두우면 흰 글자, 밝으면 진회색 글자를 돌려줍니다.
+function getTextColor(hex) {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+    if (!m) return '#374151';
+    const [r, g, b] = [m[1], m[2], m[3]].map(v => parseInt(v, 16));
+    const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+    return brightness >= 150 ? '#374151' : '#FFFFFF';
+}
+
+function sameColor(a, b) {
+    return (a || '').toLowerCase() === (b || '').toLowerCase();
+}
+
+// --- Data Fetching ---
+async function loadYearData(year) {
+    try {
+        const [taskRes, reviewRes] = await Promise.all([
+            fetch(`/api/tasks?year=${year}`),
+            fetch('/api/reviews')
+        ]);
+
+        if (!taskRes.ok) throw new Error('Failed to fetch tasks');
+        state.tasks = await taskRes.json();
+
+        // 리뷰 데이터는 년도 필터가 API에 없다면 전체를 가져와서 클라이언트에서 필터링하거나 그냥 둡니다.
+        // 여기서는 간단히 전체를 가져옵니다.
+        if (reviewRes.ok) {
+            state.reviews = await reviewRes.json();
+        }
+
+        renderCalendar(year);
+    } catch (error) {
+        console.error("Error loading data:", error);
+        alert("데이터를 불러오는데 실패했습니다.");
+    }
+}
+
+// --- Calendar Rendering ---
+// 공휴일 데이터는 holidays.js에서 관리합니다.
+function renderCalendar(year) {
+    calendarContainer.innerHTML = '';
+    const holidays = HOLIDAYS[year] || {};
+
+    for (let month = 0; month < 12; month++) {
+        const monthDiv = document.createElement('div');
+        monthDiv.id = `month-${month}`; // 이번 달로 스크롤할 때 사용
+        monthDiv.className = "bg-white p-4 rounded shadow-sm border border-gray-200 break-inside-avoid";
+
+        const monthTitle = document.createElement('h3');
+        monthTitle.className = "text-lg font-bold mb-2 text-gray-700 border-b pb-1";
+        monthTitle.innerText = `${year}년 ${month + 1}월`;
+        monthDiv.appendChild(monthTitle);
+
+        const table = document.createElement('div');
+        table.className = "grid grid-cols-7 gap-1 text-center text-sm";
+
+        const days = ['일', '월', '화', '수', '목', '금', '토'];
+        days.forEach(d => {
+            const th = document.createElement('div');
+            th.className = "font-bold text-gray-500 py-1";
+            if (d === '일') th.classList.add('text-red-500');
+            th.innerText = d;
+            table.appendChild(th);
+        });
+
+        const firstDay = new Date(year, month, 1).getDay();
+        const lastDate = new Date(year, month + 1, 0).getDate();
+
+        for (let i = 0; i < firstDay; i++) {
+            table.appendChild(document.createElement('div'));
+        }
+
+        for (let d = 1; d <= lastDate; d++) {
+            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const cell = document.createElement('div');
+
+            // [수정 1] 전체 칸 호버 효과(hover:bg-blue-50) 제거
+            cell.className = "min-h-[6rem] border border-gray-100 rounded cursor-pointer flex flex-col items-start justify-start p-1 transition overflow-hidden relative";
+
+            const today = new Date();
+            const isToday = today.getFullYear() === year && today.getMonth() === month && today.getDate() === d;
+            const holidayName = holidays[dateStr];
+            const isSunday = new Date(year, month, d).getDay() === 0;
+            const isRedDay = isSunday || holidayName;
+
+            // --- 날짜 헤더 영역 (날짜 + 공휴일 + 버튼) ---
+            const dateHeader = document.createElement('div');
+            dateHeader.className = "w-full flex justify-between items-start mb-1";
+
+            // 왼쪽: 날짜 숫자
+            const dateNum = document.createElement('span');
+            dateNum.innerText = d;
+            dateNum.className = `text-xs font-semibold ${isToday ? 'bg-blue-500 text-white rounded-full w-5 h-5 flex items-center justify-center' : ''}`;
+            if (isRedDay && !isToday) dateNum.classList.add('text-red-500');
+            dateHeader.appendChild(dateNum);
+
+            // 오른쪽: 공휴일 텍스트 + [+] 버튼을 담을 컨테이너
+            const rightContainer = document.createElement('div');
+            rightContainer.className = "flex flex-col items-end gap-0.5";
+
+            // [수정 2] + 버튼 추가
+            const plusBtn = document.createElement('button');
+            plusBtn.innerText = '+';
+            plusBtn.className = "text-gray-300 hover:text-blue-500 text-xs font-bold px-1 leading-none";
+            plusBtn.onclick = (e) => {
+                e.stopPropagation(); // 칸 클릭 이벤트(리스트 갱신) 방지
+                openModal(dateStr);  // 모달 열기
+            };
+            rightContainer.appendChild(plusBtn);
+
+            if (holidayName) {
+                const holidayLabel = document.createElement('span');
+                holidayLabel.className = "text-[10px] text-red-500 font-normal truncate max-w-[50px] leading-tight text-right";
+                holidayLabel.innerText = holidayName;
+                rightContainer.appendChild(holidayLabel);
+            }
+
+            dateHeader.appendChild(rightContainer);
+            cell.appendChild(dateHeader);
+
+            // --- 데이터 처리 ---
+            const dayTasks = state.tasks.filter(t => t.date_str === dateStr).map(t => ({ ...t, type: 'task' }));
+            const dayReviews = state.reviews
+                .filter(r => r.visit_date && r.visit_date.startsWith(dateStr))
+                .map(r => {
+                    const dt = new Date(r.visit_date);
+                    const h = dt.getHours();
+                    const m = dt.getMinutes();
+                    return {
+                        id: r.id,
+                        type: 'review',
+                        content: r.experience_name,
+                        hour: h > 12 ? h - 12 : (h === 0 ? 12 : h),
+                        minute: m,
+                        ampm: h >= 12 ? 'PM' : 'AM',
+                        color_hex: r.color_hex || '#bbf7d0',
+                        original_date: r.visit_date
+                    };
+                });
+
+            const mixedEvents = [...dayTasks, ...dayReviews];
+            mixedEvents.sort((a, b) => {
+                const timeA = (a.ampm === 'PM' && a.hour !== 12 ? parseInt(a.hour) + 12 : (a.ampm === 'AM' && a.hour === 12 ? 0 : parseInt(a.hour))) * 60 + parseInt(a.minute);
+                const timeB = (b.ampm === 'PM' && b.hour !== 12 ? parseInt(b.hour) + 12 : (b.ampm === 'AM' && b.hour === 12 ? 0 : parseInt(b.hour))) * 60 + parseInt(b.minute);
+                return timeA - timeB;
+            });
+
+            if (mixedEvents.length > 0) {
+                const maxDisplay = 3;
+                mixedEvents.slice(0, maxDisplay).forEach(e => {
+                    const taskItem = document.createElement('div');
+                    
+                    // [수정 3] 각 할일 리스트 호버 효과 (hover:brightness-90) 추가
+                    taskItem.className = "w-full text-left text-[10px] p-0.5 mb-0.5 rounded truncate hover:brightness-90 cursor-pointer transition";
+                    
+                    taskItem.style.backgroundColor = e.color_hex;
+                    taskItem.style.color = getTextColor(e.color_hex);
+
+                    const timeStr = `${e.ampm === 'AM' ? '오전' : '오후'} ${e.hour}:${String(e.minute).padStart(2, '0')}`;
+                    taskItem.innerText = `${timeStr} ${e.content}`;
+                    taskItem.title = `${timeStr} ${e.content}`;
+
+                    cell.appendChild(taskItem);
+                });
+
+                if (mixedEvents.length > maxDisplay) {
+                    const more = document.createElement('div');
+                    more.className = "text-[9px] text-gray-400 pl-1";
+                    more.innerText = `+${mixedEvents.length - maxDisplay}개 더보기`;
+                    cell.appendChild(more);
+                }
+            }
+
+            // [수정 4] 칸 클릭 시 모달 열림 방지, 리스트만 업데이트
+            cell.addEventListener('click', () => {
+                // openModal(dateStr); // 제거됨
+                updateList(dateStr, mixedEvents);
+            });
+
+            table.appendChild(cell);
+        }
+
+        monthDiv.appendChild(table);
+        calendarContainer.appendChild(monthDiv);
+    }
+}
+
+// --- List Logic ---
+function updateList(dateStr, preCalculatedEvents = null) {
+    state.selectedDate = dateStr;
+    document.getElementById('selected-date-display').innerText = dateStr;
+
+    let events = preCalculatedEvents;
+    if (!events) {
+        const dayTasks = state.tasks.filter(t => t.date_str === dateStr).map(t => ({ ...t, type: 'task' }));
+        const dayReviews = state.reviews
+            .filter(r => r.visit_date && r.visit_date.startsWith(dateStr))
+            .map(r => {
+                const dt = new Date(r.visit_date);
+                const h = dt.getHours();
+                const m = dt.getMinutes();
+                return {
+                    id: r.id,
+                    type: 'review',
+                    content: r.experience_name,
+                    hour: h > 12 ? h - 12 : (h === 0 ? 12 : h),
+                    minute: m,
+                    ampm: h >= 12 ? 'PM' : 'AM',
+                    color_hex: r.color_hex || '#bbf7d0',
+                    original_date: r.visit_date
+                };
+            });
+        events = [...dayTasks, ...dayReviews];
+        events.sort((a, b) => {
+            const timeA = (a.ampm === 'PM' && a.hour !== 12 ? parseInt(a.hour) + 12 : (a.ampm === 'AM' && a.hour === 12 ? 0 : parseInt(a.hour))) * 60 + parseInt(a.minute);
+            const timeB = (b.ampm === 'PM' && b.hour !== 12 ? parseInt(b.hour) + 12 : (b.ampm === 'AM' && b.hour === 12 ? 0 : parseInt(b.hour))) * 60 + parseInt(b.minute);
+            return timeA - timeB;
+        });
+    }
+
+    taskListContainer.innerHTML = '';
+
+    if (events.length === 0) {
+        taskListContainer.innerHTML = '<div class="text-center text-gray-400 mt-10">등록된 일정이 없습니다.</div>';
+        return;
+    }
+
+    events.forEach(e => {
+        const item = document.createElement('div');
+        item.style.backgroundColor = e.color_hex;
+        item.style.color = getTextColor(e.color_hex); // 어두운 배경이면 흰 글자
+        item.className = "p-3 rounded shadow-sm flex justify-between items-start group transition hover:shadow-md";
+
+        const contentDiv = document.createElement('div');
+        contentDiv.className = "flex-1 mr-2 overflow-hidden";
+
+        const timeSpan = document.createElement('div');
+        timeSpan.className = "text-xs font-bold opacity-80 mb-1";
+        timeSpan.innerText = `${e.ampm} ${String(e.hour).padStart(2, '0')}:${String(e.minute).padStart(2, '0')}`;
+
+        const textSpan = document.createElement('div');
+        textSpan.className = "text-base font-medium truncate";
+        textSpan.innerText = e.content;
+
+        contentDiv.appendChild(timeSpan);
+        contentDiv.appendChild(textSpan);
+
+        item.appendChild(contentDiv);
+
+        if (e.type === 'task') {
+            const actions = document.createElement('div');
+            actions.className = "flex gap-2 opacity-0 group-hover:opacity-100 transition";
+
+            const editBtn = document.createElement('button');
+            editBtn.innerHTML = '✎';
+            editBtn.className = "hover:opacity-60 transition";
+            editBtn.onclick = (evt) => { evt.stopPropagation(); openModal(dateStr, e); };
+
+            const delBtn = document.createElement('button');
+            delBtn.innerHTML = '🗑';
+            delBtn.className = "hover:opacity-60 transition";
+            delBtn.onclick = (evt) => { evt.stopPropagation(); deleteTask(e.id); };
+
+            actions.appendChild(editBtn);
+            actions.appendChild(delBtn);
+            item.appendChild(actions);
+        } else {
+            // Review item
+            const actions = document.createElement('div');
+            actions.className = "flex gap-2 opacity-0 group-hover:opacity-100 transition";
+
+            // Edit Review Button
+            const editBtn = document.createElement('button');
+            editBtn.innerHTML = '✎';
+            editBtn.className = "hover:opacity-60 transition";
+            editBtn.onclick = (evt) => { evt.stopPropagation(); openModal(dateStr, e, 'review'); };
+
+            const linkBtn = document.createElement('button');
+            linkBtn.innerHTML = '🔗';
+            linkBtn.title = "리뷰 관리로 이동";
+            linkBtn.className = "hover:opacity-60 transition";
+            linkBtn.onclick = (evt) => { evt.stopPropagation(); location.href = 'review.html'; };
+
+            actions.appendChild(editBtn);
+            actions.appendChild(linkBtn);
+            item.appendChild(actions);
+        }
+
+        taskListContainer.appendChild(item);
+    });
+}
+
+// --- Modal & Form Logic [cite: 6, 7, 8] ---
+function initModal() {
+    // Close modal logic
+    document.getElementById('btn-cancel').addEventListener('click', closeModal);
+
+    // Color Palette Selection (기본 팔레트 버튼)
+    const palette = document.getElementById('color-palette');
+    palette.addEventListener('click', (e) => {
+        if (e.target.tagName === 'BUTTON') {
+            selectColor(e.target.dataset.color);
+        }
+    });
+
+    // 직접 고르기 (브라우저 기본 색 선택 창)
+    const customInput = document.getElementById('custom-color');
+    customInput.addEventListener('input', (e) => selectColor(e.target.value));
+
+    // Form Submit
+    taskForm.addEventListener('submit', handleTaskSubmit);
+}
+
+// 색을 선택 상태로 만들고, 테두리 표시와 미리보기를 갱신합니다.
+function selectColor(color) {
+    const palette = document.getElementById('color-palette');
+    const customWrap = document.getElementById('custom-color-wrap');
+    const customInput = document.getElementById('custom-color');
+    const preview = document.getElementById('color-preview');
+
+    document.getElementById('task-color').value = color;
+
+    // 기본 팔레트에 있는 색이면 그 버튼에, 없으면 '직접 고르기'에 테두리 표시
+    let matched = false;
+    Array.from(palette.querySelectorAll('button')).forEach(btn => {
+        const isMatch = sameColor(btn.dataset.color, color);
+        btn.classList.toggle('ring-gray-400', isMatch);
+        btn.classList.toggle('ring-offset-2', isMatch);
+        if (isMatch) matched = true;
+    });
+    customWrap.classList.toggle('ring-gray-400', !matched);
+    customWrap.classList.toggle('ring-offset-2', !matched);
+    customInput.value = color.toLowerCase();
+
+    preview.style.backgroundColor = color;
+    preview.style.color = getTextColor(color);
+}
+
+function openModal(dateStr, taskToEdit = null, type = 'task') {
+    state.selectedDate = dateStr; // Ensure date is set
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+
+    // Reset or Fill Form
+    if (taskToEdit) {
+        state.editingType = type; // 'task' or 'review'
+        state.currentTaskEditId = taskToEdit.id;
+        document.getElementById('modal-title').innerText = type === 'review' ? "리뷰 수정" : "할일 수정";
+        document.getElementById('task-content').value = taskToEdit.content;
+        document.getElementById('task-ampm').value = taskToEdit.ampm;
+        document.getElementById('task-hour').value = taskToEdit.hour;
+        document.getElementById('task-minute').value = taskToEdit.minute;
+        selectColor(taskToEdit.color_hex || DEFAULT_TASK_COLOR); // 저장된 색 표시 (직접 고른 색 포함)
+
+    } else {
+        state.editingType = 'task'; // New is always task
+        state.currentTaskEditId = null;
+        document.getElementById('modal-title').innerText = "할일 입력";
+        taskForm.reset();
+        selectColor(DEFAULT_TASK_COLOR); // Default
+    }
+}
+
+function closeModal() {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+async function handleTaskSubmit(e) {
+    e.preventDefault();
+
+    const content = document.getElementById('task-content').value;
+    const ampm = document.getElementById('task-ampm').value;
+    const hour = document.getElementById('task-hour').value;
+    const minute = document.getElementById('task-minute').value;
+    const color = document.getElementById('task-color').value;
+
+    // Validation
+    if (!content.trim()) { alert("내용을 입력해주세요."); return; }
+    if (content.length > 150) { alert("150자 이내로 입력해주세요."); return; }
+    if (hour === '' || minute === '') { alert("시간과 분을 모두 입력해주세요."); return; }
+    const hourNum = Number(hour);
+    const minuteNum = Number(minute);
+    if (!Number.isInteger(hourNum) || hourNum < 0 || hourNum > 12) { alert("시간은 0~12 사이로 입력해주세요."); return; }
+    if (!Number.isInteger(minuteNum) || minuteNum < 0 || minuteNum > 59) { alert("분은 0~59 사이로 입력해주세요."); return; }
+
+    const isReview = state.editingType === 'review';
+
+    if (isReview) {
+        // Find original review to keep other fields
+        const original = state.reviews.find(r => r.id === state.currentTaskEditId);
+        if (!original) { alert("원본 데이터를 찾을 수 없습니다."); return; }
+
+        // Construct visit_date from time inputs
+        // Note: state.selectedDate is YYYY-MM-DD
+        // We need YYYY-MM-DDTHH:mm
+        // Convert 12h to 24h
+        let h = hourNum;
+        if (ampm === 'PM' && h !== 12) h += 12;
+        if (ampm === 'AM' && h === 12) h = 0;
+
+        const visit_date = `${state.selectedDate}T${String(h).padStart(2, '0')}:${String(minuteNum).padStart(2, '0')}`;
+
+        const payload = {
+            id: state.currentTaskEditId,
+            channel: original.channel,
+            experience_name: content, // Update experience name? Or keep original? User said "color modify", but usually expect content edit too. Let's allow it.
+            deadline: original.deadline,
+            caution: original.caution,
+            provided_item: original.provided_item,
+            visit_date: visit_date,
+            color_hex: color,
+            is_reviewed: original.is_reviewed
+        };
+
+        try {
+            const res = await fetch('/api/reviews', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (res.ok) {
+                closeModal();
+                await loadYearData(state.currentYear);
+                updateList(state.selectedDate);
+            } else {
+                alert('리뷰 수정 실패');
+            }
+        } catch (e) { console.error(e); }
+
+    } else {
+        // Standard Task Logic
+        const payload = {
+            date_str: state.selectedDate,
+            ampm, hour: hourNum, minute: minuteNum, content, color_hex: color,
+            id: state.currentTaskEditId
+        };
+        const method = state.currentTaskEditId ? 'PUT' : 'POST';
+
+        try {
+            const res = await fetch('/api/tasks', {
+                method: method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (res.ok) {
+                closeModal();
+                await loadYearData(state.currentYear);
+                updateList(state.selectedDate);
+            } else {
+                alert('저장 실패');
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    }
+}
+
+async function deleteTask(id) {
+    if (!confirm("정말 삭제하시겠습니까?")) return;
+
+    try {
+        await fetch(`/api/tasks?id=${id}`, { method: 'DELETE' });
+        await loadYearData(state.currentYear);
+        updateList(state.selectedDate);
+    } catch (e) {
+        alert("삭제 중 오류가 발생했습니다.");
+    }
+}
+
+function initResizer() {
+    const resizer = document.getElementById('resizer');
+    const leftSide = document.getElementById('calendar-area');
+    const rightSide = document.getElementById('list-area');
+    const container = document.getElementById('main-container');
+
+    // [추가됨 1] 페이지 로드 시 저장된 너비가 있으면 즉시 적용
+    const savedWidth = localStorage.getItem('calendarLayoutWidth');
+    if (savedWidth) {
+        // 저장된 값이 전체 컨테이너보다 크지 않은지 등 안전장치 (선택사항)
+        // 여기서는 단순하게 적용합니다.
+        leftSide.style.width = savedWidth;
+    }
+
+    // 현재 상태를 디폴트(최소 너비)로 설정
+    const minLeftWidth = leftSide.getBoundingClientRect().width; // 초기 로딩 시점의 2/3 지점 혹은 저장된 지점
+
+    let x = 0;
+    let leftWidth = 0;
+
+    const onMouseDown = (e) => {
+        x = e.clientX;
+        leftWidth = leftSide.getBoundingClientRect().width;
+
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+    };
+
+    const onMouseMove = (e) => {
+        const dx = e.clientX - x;
+        const newLeftWidth = leftWidth + dx;
+        const containerWidth = container.getBoundingClientRect().width;
+        
+        // 오른쪽 영역의 최소 너비 (200px)
+        const minRightWidth = 200; 
+
+        // 왼쪽 최소 너비 제한 (너무 작아지지 않게) -> 초기 로드 시점 기준이 아니라 절대값(예: 300px)으로 잡는 게 더 안전할 수 있음
+        // 여기서는 기존 로직 유지하되, 만약 저장된 값이 있어서 minLeftWidth가 변했다면 
+        // "절대적인 최소값(예: 400px)"을 하드코딩하는 것이 UX상 좋습니다.
+        if (newLeftWidth < 400) return; 
+
+        // 오른쪽 최대 이동 제한
+        if (containerWidth - newLeftWidth < minRightWidth) return;
+
+        leftSide.style.width = `${newLeftWidth}px`;
+    };
+
+    const onMouseUp = () => {
+        document.body.style.cursor = 'default';
+        document.body.style.userSelect = 'auto';
+
+        document.removeEventListener('mousemove', onMouseMove);
+        document.removeEventListener('mouseup', onMouseUp);
+
+        // [추가됨 2] 드래그가 끝났을 때 현재 너비를 저장
+        localStorage.setItem('calendarLayoutWidth', leftSide.style.width);
+    };
+
+    resizer.addEventListener('mousedown', onMouseDown);
+}
