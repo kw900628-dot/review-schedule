@@ -69,6 +69,24 @@ async function switchYear(year) {
     taskListContainer.innerHTML = '<div class="text-center text-gray-400 mt-10">날짜를 선택해주세요.</div>';
 
     await loadYearData(year);
+    scrollToCurrentMonth(year);
+}
+
+// 올해 캘린더면 이번 달 위치로, 다른 연도면 1월(맨 위)로 이동합니다.
+// (연도를 바꿀 때와 처음 접속할 때만 실행 — 일정 저장 후에는 보던 위치 유지)
+function scrollToCurrentMonth(year) {
+    const area = document.getElementById('calendar-area');
+    const today = new Date();
+    let top = 0;
+
+    if (year === today.getFullYear()) {
+        const monthDiv = document.getElementById(`month-${today.getMonth()}`);
+        if (monthDiv) {
+            top = monthDiv.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop - 16;
+        }
+    }
+    // 'instant': 처음 열 때 1월부터 쭉 스크롤되는 모습 없이 바로 이동
+    area.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
 }
 
 // --- Color Helpers ---
@@ -117,6 +135,7 @@ function renderCalendar(year) {
 
     for (let month = 0; month < 12; month++) {
         const monthDiv = document.createElement('div');
+        monthDiv.id = `month-${month}`; // 이번 달로 스크롤할 때 사용
         monthDiv.className = "bg-white p-4 rounded shadow-sm border border-gray-200 break-inside-avoid";
 
         const monthTitle = document.createElement('h3');
