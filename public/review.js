@@ -130,7 +130,7 @@ function renderTable() {
         const tr = document.createElement('tr');
         const td = document.createElement('td');
         td.colSpan = 8;
-        td.className = "p-10 text-center text-gray-400";
+        td.className = "p-10 text-center text-muted";
         td.textContent = "데이터가 없습니다.";
         tr.appendChild(td);
         tbody.appendChild(tr);
@@ -140,7 +140,7 @@ function renderTable() {
     // [보안] 텍스트 노드를 사용하여 스크립트 실행 방지
     displayData.forEach(r => {
         const tr = document.createElement('tr');
-        tr.className = "hover:bg-gray-50 transition";
+        tr.className = "hover:bg-paper transition";
 
         // Helper: 안전한 셀 생성 함수
         const createCell = (text, className = "p-4") => {
@@ -161,7 +161,7 @@ function renderTable() {
 
         // 5. Visit Date (줄바꿈 처리를 위해 별도 로직)
         const tdDate = document.createElement('td');
-        tdDate.className = "p-4 text-[#C43302] font-bold whitespace-nowrap text-center";
+        tdDate.className = "p-4 text-[#B4574F] font-semibold whitespace-nowrap text-center";
         if (r.visit_date) {
             const [datePart, timePart] = r.visit_date.split('T');
             tdDate.textContent = datePart;
@@ -175,7 +175,7 @@ function renderTable() {
         tr.appendChild(tdDate);
 
         // 6. Deadline
-        const tdDeadline = createCell(r.deadline, "p-4 text-blue-500 font-bold whitespace-nowrap text-center");
+        const tdDeadline = createCell(r.deadline, "p-4 text-[#4A6A8A] font-semibold whitespace-nowrap text-center");
         tr.appendChild(tdDeadline);
 
         // 7. Checkbox
@@ -183,7 +183,7 @@ function renderTable() {
         tdCheck.className = "p-4 text-center";
         const checkbox = document.createElement('input');
         checkbox.type = "checkbox";
-        checkbox.className = "w-5 h-5 text-green-500 rounded focus:ring-green-500 cursor-pointer";
+        checkbox.className = "w-5 h-5 rounded accent-[#4D7C5A] cursor-pointer";
         checkbox.checked = !!r.is_reviewed;
         checkbox.onchange = (e) => toggleReview(r.id, e.target.checked);
         tdCheck.appendChild(checkbox);
@@ -195,12 +195,12 @@ function renderTable() {
 
         const btnEdit = document.createElement('button');
         btnEdit.textContent = "✎";
-        btnEdit.className = "text-gray-500 hover:text-blue-500 transition";
+        btnEdit.className = "text-muted hover:text-sage transition";
         btnEdit.onclick = () => openEditModal(r.id);
 
         const btnDel = document.createElement('button');
         btnDel.textContent = "🗑";
-        btnDel.className = "text-gray-500 hover:text-red-500 transition";
+        btnDel.className = "text-muted hover:text-holiday transition";
         btnDel.onclick = () => deleteReview(r.id);
 
         tdActions.appendChild(btnEdit);
@@ -455,7 +455,7 @@ function updateFilterOptions(query = "") {
 
     filteredChannels.forEach(ch => {
         const div = document.createElement('div');
-        div.className = "text-sm p-1 hover:bg-gray-100 cursor-pointer rounded";
+        div.className = "text-sm p-1 hover:bg-cream cursor-pointer rounded";
         div.textContent = ch; // Safe
         div.onclick = () => {
             state.filterChannel = ch;
@@ -468,7 +468,7 @@ function updateFilterOptions(query = "") {
 
     if (filteredChannels.length === 0) {
         const div = document.createElement('div');
-        div.className = "text-xs text-gray-400 p-1";
+        div.className = "text-xs text-muted p-1";
         div.textContent = "검색 결과 없음";
         container.appendChild(div);
     }

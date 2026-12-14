@@ -39,8 +39,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // --- Year Toggle Logic  ---
-const ACTIVE_YEAR_CLASS = "px-4 py-2 bg-blue-600 rounded hover:bg-blue-700 transition font-medium";
-const INACTIVE_YEAR_CLASS = "px-4 py-2 bg-blue-400 rounded hover:bg-blue-500 transition font-medium opacity-70";
+const ACTIVE_YEAR_CLASS = "px-4 py-1.5 rounded-md bg-sage text-white font-medium transition";
+const INACTIVE_YEAR_CLASS = "px-4 py-1.5 rounded-md text-muted font-medium hover:bg-line/60 hover:text-ink transition";
 
 function initYearButtons() {
     yearButtonsContainer.innerHTML = '';
@@ -68,7 +68,7 @@ async function switchYear(year) {
     document.getElementById('calendar-title').innerText = `${year}년 캘린더`;
     state.selectedDate = null;
     document.getElementById('selected-date-display').innerText = "날짜를 선택하세요";
-    taskListContainer.innerHTML = '<div class="text-center text-gray-400 mt-10">날짜를 선택해주세요.</div>';
+    taskListContainer.innerHTML = '<div class="text-center text-muted mt-10">날짜를 선택해주세요.</div>';
 
     await loadYearData(year);
     scrollToCurrentMonth(year);
@@ -98,13 +98,40 @@ function scrollToCurrentMonth(year) {
 }
 
 // --- Color Helpers ---
-// 배경색이 어두우면 흰 글자, 밝으면 진회색 글자를 돌려줍니다.
-function getTextColor(hex) {
+// 고른 색 하나로 일정 칩의 세 가지 색을 자동으로 만듭니다.
+//   bg  : 아주 연한 바탕   text: 같은 계열의 진한 글자   bar: 왼쪽 색 막대
+// 어떤 색을 고르든 글자가 잘 읽히도록 밝기를 정해 둔 값으로 맞춥니다.
+function chipColors(hex) {
     const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
-    if (!m) return '#374151';
-    const [r, g, b] = [m[1], m[2], m[3]].map(v => parseInt(v, 16));
-    const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-    return brightness >= 150 ? '#374151' : '#FFFFFF';
+    if (!m) return { bg: '#F3F1EA', text: '#2F3B2F', bar: '#7A7468' };
+    const [r, g, b] = [m[1], m[2], m[3]].map(v => parseInt(v, 16) / 255);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    let h = 0, sat = 0;
+    if (max !== min) {
+        const d = max - min;
+        sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+        else if (max === g) h = (b - r) / d + 2;
+        else h = (r - g) / d + 4;
+        h *= 60;
+    }
+    const S = Math.round(sat * 100);
+    const L = Math.round(l * 100);
+    const H = Math.round(h);
+    return {
+        bg: `hsl(${H}, ${Math.min(S, 70)}%, 94%)`,
+        text: `hsl(${H}, ${Math.min(S, 55)}%, 24%)`,
+        bar: `hsl(${H}, ${Math.min(S, 70)}%, ${Math.min(Math.max(L, 45), 62)}%)`,
+    };
+}
+
+// 요소에 칩 색을 입힙니다. (barWidth: 왼쪽 색 막대 두께, px)
+function applyChipStyle(el, hex, barWidth = 3) {
+    const c = chipColors(hex);
+    el.style.backgroundColor = c.bg;
+    el.style.color = c.text;
+    el.style.borderLeft = `${barWidth}px solid ${c.bar}`;
 }
 
 function sameColor(a, b) {
@@ -144,10 +171,10 @@ function renderCalendar(year) {
     for (let month = 0; month < 12; month++) {
         const monthDiv = document.createElement('div');
         monthDiv.id = `month-${month}`; // 이번 달로 스크롤할 때 사용
-        monthDiv.className = "bg-white p-4 rounded shadow-sm border border-gray-200 break-inside-avoid";
+        monthDiv.className = "bg-white p-4 rounded-xl border border-line break-inside-avoid";
 
         const monthTitle = document.createElement('h3');
-        monthTitle.className = "text-lg font-bold mb-2 text-gray-700 border-b pb-1";
+        monthTitle.className = "text-lg font-semibold mb-2 text-ink border-b border-line pb-2";
         monthTitle.innerText = `${year}년 ${month + 1}월`;
         monthDiv.appendChild(monthTitle);
 
@@ -157,8 +184,7 @@ function renderCalendar(year) {
         const days = ['일', '월', '화', '수', '목', '금', '토'];
         days.forEach(d => {
             const th = document.createElement('div');
-            th.className = "font-bold text-gray-500 py-1";
-            if (d === '일') th.classList.add('text-red-500');
+            th.className = "font-medium text-xs py-1.5 " + (d === '일' ? 'text-holiday' : 'text-muted');
             th.innerText = d;
             table.appendChild(th);
         });
@@ -175,7 +201,7 @@ function renderCalendar(year) {
             const cell = document.createElement('div');
 
             // [수정 1] 전체 칸 호버 효과(hover:bg-blue-50) 제거
-            cell.className = "min-h-[6rem] border border-gray-100 rounded cursor-pointer flex flex-col items-start justify-start p-1 transition overflow-hidden relative";
+            cell.className = "min-h-[6rem] border border-line/70 rounded-md cursor-pointer flex flex-col items-start justify-start p-1 transition overflow-hidden relative hover:border-sage/50";
 
             const today = new Date();
             const isToday = today.getFullYear() === year && today.getMonth() === month && today.getDate() === d;
@@ -190,8 +216,7 @@ function renderCalendar(year) {
             // 왼쪽: 날짜 숫자
             const dateNum = document.createElement('span');
             dateNum.innerText = d;
-            dateNum.className = `text-xs font-semibold ${isToday ? 'bg-blue-500 text-white rounded-full w-5 h-5 flex items-center justify-center' : ''}`;
-            if (isRedDay && !isToday) dateNum.classList.add('text-red-500');
+            dateNum.className = `text-xs font-semibold ${isToday ? 'bg-sage text-white rounded-full w-5 h-5 flex items-center justify-center' : (isRedDay ? 'text-holiday' : 'text-ink')}`;
             dateHeader.appendChild(dateNum);
 
             // 오른쪽: 공휴일 텍스트 + [+] 버튼을 담을 컨테이너
@@ -201,7 +226,7 @@ function renderCalendar(year) {
             // [수정 2] + 버튼 추가
             const plusBtn = document.createElement('button');
             plusBtn.innerText = '+';
-            plusBtn.className = "text-gray-300 hover:text-blue-500 text-xs font-bold px-1 leading-none";
+            plusBtn.className = "text-line hover:text-sage text-xs font-bold px-1 leading-none";
             plusBtn.onclick = (e) => {
                 e.stopPropagation(); // 칸 클릭 이벤트(리스트 갱신) 방지
                 openModal(dateStr);  // 모달 열기
@@ -210,7 +235,7 @@ function renderCalendar(year) {
 
             if (holidayName) {
                 const holidayLabel = document.createElement('span');
-                holidayLabel.className = "text-[10px] text-red-500 font-normal truncate max-w-[50px] leading-tight text-right";
+                holidayLabel.className = "holiday-label text-[10px] text-holiday font-normal truncate max-w-[50px] leading-tight text-right";
                 holidayLabel.innerText = holidayName;
                 rightContainer.appendChild(holidayLabel);
             }
@@ -251,10 +276,8 @@ function renderCalendar(year) {
                     const taskItem = document.createElement('div');
                     
                     // [수정 3] 각 할일 리스트 호버 효과 (hover:brightness-90) 추가
-                    taskItem.className = "w-full text-left text-[10px] p-0.5 mb-0.5 rounded truncate hover:brightness-90 cursor-pointer transition";
-                    
-                    taskItem.style.backgroundColor = e.color_hex;
-                    taskItem.style.color = getTextColor(e.color_hex);
+                    taskItem.className = "w-full text-left text-[10px] px-1 py-0.5 mb-0.5 rounded-r truncate hover:brightness-95 cursor-pointer transition";
+                    applyChipStyle(taskItem, e.color_hex, 3); // 연한 바탕 + 진한 글자 + 왼쪽 색 막대
 
                     const timeStr = `${e.ampm === 'AM' ? '오전' : '오후'} ${e.hour}:${String(e.minute).padStart(2, '0')}`;
                     taskItem.innerText = `${timeStr} ${e.content}`;
@@ -265,7 +288,7 @@ function renderCalendar(year) {
 
                 if (mixedEvents.length > maxDisplay) {
                     const more = document.createElement('div');
-                    more.className = "text-[9px] text-gray-400 pl-1";
+                    more.className = "text-[10px] text-muted pl-1";
                     more.innerText = `+${mixedEvents.length - maxDisplay}개 더보기`;
                     cell.appendChild(more);
                 }
@@ -359,20 +382,19 @@ async function showUpcomingPopup() {
         const section = document.createElement('div');
 
         const header = document.createElement('div');
-        header.className = "flex items-center justify-between text-sm font-bold text-gray-700 mb-1.5";
+        header.className = "flex items-center justify-between text-sm font-semibold text-ink mb-1.5";
         const dateLabel = document.createElement('span');
         dateLabel.innerText = `${g.date.getMonth() + 1}월 ${g.date.getDate()}일 (${week[g.date.getDay()]})`;
         const dLabel = document.createElement('span');
-        dLabel.className = "text-xs font-medium text-blue-600";
+        dLabel.className = "text-xs font-medium text-sage";
         dLabel.innerText = g.offset === 1 ? '내일' : `${g.offset}일 후`;
         header.append(dateLabel, dLabel);
         section.appendChild(header);
 
         g.events.forEach(e => {
             const item = document.createElement('div');
-            item.className = "flex items-center gap-2 px-3 py-2 mb-1 rounded text-sm";
-            item.style.backgroundColor = e.color_hex;
-            item.style.color = getTextColor(e.color_hex);
+            item.className = "flex items-center gap-2 px-3 py-2 mb-1 rounded-r-md text-sm";
+            applyChipStyle(item, e.color_hex, 3);
 
             const time = document.createElement('span');
             time.className = "text-xs font-bold opacity-80 whitespace-nowrap";
@@ -386,7 +408,7 @@ async function showUpcomingPopup() {
             item.append(time, text);
             if (e.type === 'review') {
                 const tag = document.createElement('span');
-                tag.className = "text-[10px] px-1.5 py-0.5 rounded bg-white bg-opacity-60 text-gray-700 whitespace-nowrap";
+                tag.className = "text-[10px] px-1.5 py-0.5 rounded bg-white/70 whitespace-nowrap";
                 tag.innerText = '리뷰';
                 item.appendChild(tag);
             }
@@ -417,15 +439,14 @@ function updateList(dateStr, preCalculatedEvents = null) {
     taskListContainer.innerHTML = '';
 
     if (events.length === 0) {
-        taskListContainer.innerHTML = '<div class="text-center text-gray-400 mt-10">등록된 일정이 없습니다.</div>';
+        taskListContainer.innerHTML = '<div class="text-center text-muted mt-10">등록된 일정이 없습니다.</div>';
         return;
     }
 
     events.forEach(e => {
         const item = document.createElement('div');
-        item.style.backgroundColor = e.color_hex;
-        item.style.color = getTextColor(e.color_hex); // 어두운 배경이면 흰 글자
-        item.className = "p-3 rounded shadow-sm flex justify-between items-start group transition hover:shadow-md";
+        applyChipStyle(item, e.color_hex, 4); // 연한 바탕 + 진한 글자 + 왼쪽 색 막대
+        item.className = "p-3 rounded-r-lg flex justify-between items-start group transition hover:brightness-[.97]";
 
         const contentDiv = document.createElement('div');
         contentDiv.className = "flex-1 mr-2 overflow-hidden";
@@ -520,16 +541,15 @@ function selectColor(color) {
     let matched = false;
     Array.from(palette.querySelectorAll('button')).forEach(btn => {
         const isMatch = sameColor(btn.dataset.color, color);
-        btn.classList.toggle('ring-gray-400', isMatch);
+        btn.classList.toggle('ring-sage', isMatch);
         btn.classList.toggle('ring-offset-2', isMatch);
         if (isMatch) matched = true;
     });
-    customWrap.classList.toggle('ring-gray-400', !matched);
+    customWrap.classList.toggle('ring-sage', !matched);
     customWrap.classList.toggle('ring-offset-2', !matched);
     customInput.value = color.toLowerCase();
 
-    preview.style.backgroundColor = color;
-    preview.style.color = getTextColor(color);
+    applyChipStyle(preview, color, 3);
 }
 
 function openModal(dateStr, taskToEdit = null, type = 'task') {
