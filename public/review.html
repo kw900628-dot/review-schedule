@@ -64,6 +64,15 @@
                         class="field w-full p-2 text-sm font-semibold text-[#4A6A8A]">
                 </div>
 
+                <!-- 제품 체험단(방문 시간 없음)이면 체크 → 캘린더의 달별 '제품 체험단' 영역에 표시 -->
+                <div class="w-auto flex-none text-center">
+                    <label for="add-is-product" class="block text-xs text-muted mb-1">제품</label>
+                    <div class="h-[38px] flex items-center justify-center px-2">
+                        <input type="checkbox" id="add-is-product" name="is_product" value="1"
+                            class="w-5 h-5 rounded accent-[#4D7C5A] cursor-pointer">
+                    </div>
+                </div>
+
                 <div class="w-auto flex-none">
                     <button type="submit" class="btn-primary h-[38px]">추가</button>
                 </div>
@@ -129,6 +138,7 @@
                                         class="block w-full text-left px-2 py-1.5 hover:bg-cream text-xs rounded transition text-ink">내림차순</button>
                                 </div>
                             </th>
+                            <th class="p-4 w-[64px] text-center whitespace-nowrap">제품</th>
                             <th class="p-4 w-1/12 text-center relative group select-none">
                                 <div class="flex items-center justify-center gap-1 cursor-pointer" id="th-status">
                                     완료 <span class="text-[10px] text-muted">▼</span>
@@ -208,6 +218,10 @@
                             class="field w-full p-2 text-sm font-semibold text-[#4A6A8A]">
                     </div>
                 </div>
+                <label class="flex items-center gap-2 text-sm text-ink cursor-pointer select-none w-fit">
+                    <input type="checkbox" id="edit-is-product" class="w-5 h-5 rounded accent-[#4D7C5A] cursor-pointer">
+                    제품 체험단 <span class="text-xs text-muted">(캘린더의 달별 제품 영역에 표시)</span>
+                </label>
 
                 <div class="flex justify-end gap-2 pt-4">
                     <button type="button" onclick="closeEditModal()" class="btn-secondary">취소</button>

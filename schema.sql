@@ -23,5 +23,9 @@ CREATE TABLE IF NOT EXISTS reviews (
     visit_date TEXT,
     is_reviewed INTEGER DEFAULT 0, -- 0: 미완료, 1: 완료
     color_hex TEXT DEFAULT '#bbf7d0',
-    created_at INTEGER DEFAULT (strftime('%s', 'now'))
+    created_at INTEGER DEFAULT (strftime('%s', 'now')),
+    is_product INTEGER DEFAULT 0 -- 0: 일반(방문) 체험단, 1: 제품 체험단
 );
+
+-- [2026-12 추가] 이미 만들어진 DB에는 아래 명령을 한 번만 실행하세요.
+-- ALTER TABLE reviews ADD COLUMN is_product INTEGER DEFAULT 0;

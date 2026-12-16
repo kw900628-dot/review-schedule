@@ -18,6 +18,7 @@ const state = {
     selectedDate: null,
     tasks: [], // 전체 데이터 캐싱
     reviews: [], // 리뷰 데이터 캐싱
+    collapsedProductMonths: new Set(), // 접어 둔 '제품 체험단' 영역 (예: '2026-12'), 새로 접속하면 모두 펼침
     currentTaskEditId: null
 };
 
@@ -270,7 +271,7 @@ function renderCalendar(year) {
             // --- 데이터 처리 ---
             const dayTasks = state.tasks.filter(t => t.date_str === dateStr).map(t => ({ ...t, type: 'task' }));
             const dayReviews = state.reviews
-                .filter(r => r.visit_date && r.visit_date.startsWith(dateStr))
+                .filter(r => !r.is_product && r.visit_date && r.visit_date.startsWith(dateStr)) // 제품 체험단은 날짜 칸에 표시 안 함
                 .map(r => {
                     const dt = new Date(r.visit_date);
                     const h = dt.getHours();
@@ -328,8 +329,89 @@ function renderCalendar(year) {
         }
 
         monthDiv.appendChild(table);
+        renderProductArea(monthDiv, year, month); // 달력 아래 '제품 체험단' 영역
         calendarContainer.appendChild(monthDiv);
     }
+}
+
+// --- 제품 체험단 영역 (달마다 달력 아래) ---
+// 어느 달에 표시할지: 등록기한이 있으면 그 달, 없으면 리뷰를 입력한 달
+function getProductMonthKey(r) {
+    if (r.deadline && /^\d{4}-\d{2}/.test(r.deadline)) {
+        return r.deadline.slice(0, 7); // 'YYYY-MM'
+    }
+    if (r.created_at) {
+        const d = new Date(Number(r.created_at) * 1000);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+    return null;
+}
+
+function renderProductArea(monthDiv, year, month) {
+    const key = `${year}-${String(month + 1).padStart(2, '0')}`;
+    const products = state.reviews
+        .filter(r => r.is_product && getProductMonthKey(r) === key)
+        .sort((a, b) => {
+            // 등록기한 빠른 순 (기한 없는 항목은 뒤로), 같으면 입력한 순
+            const da = a.deadline || '9999-99-99';
+            const db = b.deadline || '9999-99-99';
+            return da === db ? a.id - b.id : da.localeCompare(db);
+        });
+
+    if (products.length === 0) return; // 제품이 없는 달은 영역을 아예 숨김
+
+    const collapsed = state.collapsedProductMonths.has(key);
+
+    const area = document.createElement('div');
+    area.className = "product-area mt-4 pt-3 border-t border-line";
+
+    const header = document.createElement('div');
+    header.className = "flex items-center justify-between";
+
+    const title = document.createElement('div');
+    title.className = "flex items-baseline gap-1.5";
+    const titleText = document.createElement('span');
+    titleText.className = "text-sm font-semibold text-ink";
+    titleText.innerText = "제품 체험단";
+    const count = document.createElement('span');
+    count.className = "text-xs text-muted";
+    count.innerText = `${products.length}개`;
+    title.append(titleText, count);
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = "product-toggle text-xs text-muted hover:text-ink px-2 py-1 rounded hover:bg-cream transition";
+
+    const list = document.createElement('div');
+    list.className = "product-list flex flex-wrap gap-1.5 mt-2";
+
+    products.forEach(r => {
+        // 보기 전용 박스: 세이지 초록 바탕 + 흰 글자, 체험명만 표시
+        const box = document.createElement('span');
+        box.className = "inline-block max-w-full truncate px-2.5 py-1 rounded-md bg-sage text-white text-xs font-medium";
+        box.innerText = r.experience_name;
+        box.title = r.experience_name; // 길어서 잘린 이름은 마우스를 올리면 전체 표시
+        list.appendChild(box);
+    });
+
+    const applyState = (isCollapsed) => {
+        list.classList.toggle('hidden', isCollapsed);
+        toggleBtn.innerText = isCollapsed ? '펼치기 ▼' : '접기 ▲';
+        toggleBtn.setAttribute('aria-expanded', String(!isCollapsed));
+    };
+    applyState(collapsed);
+
+    toggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nowCollapsed = !state.collapsedProductMonths.has(key);
+        if (nowCollapsed) state.collapsedProductMonths.add(key);
+        else state.collapsedProductMonths.delete(key);
+        applyState(nowCollapsed);
+    });
+
+    header.append(title, toggleBtn);
+    area.append(header, list);
+    monthDiv.appendChild(area);
 }
 
 // --- Event Helpers ---
@@ -342,7 +424,7 @@ function toDateStr(d) {
 function getEventsForDate(dateStr, tasks = state.tasks) {
     const dayTasks = tasks.filter(t => t.date_str === dateStr).map(t => ({ ...t, type: 'task' }));
     const dayReviews = state.reviews
-        .filter(r => r.visit_date && r.visit_date.startsWith(dateStr))
+        .filter(r => !r.is_product && r.visit_date && r.visit_date.startsWith(dateStr)) // 제품 체험단 제외
         .map(r => {
             const dt = new Date(r.visit_date);
             const h = dt.getHours();

@@ -62,16 +62,17 @@ async function exportReviewsToExcel() {
                 '방문시 주의': r.caution || '',
                 '방문예정일': fmtVisit(r.visit_date),
                 '등록기한': r.deadline || '',
+                '제품': r.is_product ? '제품' : '',
                 '완료': r.is_reviewed ? '완료' : '미완료',
                 '색상': r.color_hex || '',
                 '입력일시': fmtCreated(r.created_at)
             }));
 
         // 화면 표와 같은 이름·순서 (앞에 번호, 뒤에 색상·입력일시 추가)
-        const headers = ['번호', '채널', '체험명', '제공 내역', '방문시 주의', '방문예정일', '등록기한', '완료', '색상', '입력일시'];
+        const headers = ['번호', '채널', '체험명', '제공 내역', '방문시 주의', '방문예정일', '등록기한', '제품', '완료', '색상', '입력일시'];
         const sheet = XLSX.utils.json_to_sheet(rows, { header: headers });
-        sheet['!cols'] = [6, 12, 40, 30, 30, 18, 12, 8, 10, 18].map(w => ({ wch: w })); // 열 너비
-        sheet['!autofilter'] = { ref: sheet['!ref'] || 'A1:J1' }; // 머리글에 필터 버튼
+        sheet['!cols'] = [6, 12, 40, 30, 30, 18, 12, 8, 8, 10, 18].map(w => ({ wch: w })); // 열 너비
+        sheet['!autofilter'] = { ref: sheet['!ref'] || 'A1:K1' }; // 머리글에 필터 버튼
 
         const book = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(book, sheet, '리뷰 목록');
@@ -129,7 +130,7 @@ function renderTable() {
     if (displayData.length === 0) {
         const tr = document.createElement('tr');
         const td = document.createElement('td');
-        td.colSpan = 8;
+        td.colSpan = 9;
         td.className = "p-10 text-center text-muted";
         td.textContent = "데이터가 없습니다.";
         tr.appendChild(td);
@@ -177,6 +178,18 @@ function renderTable() {
         // 6. Deadline
         const tdDeadline = createCell(r.deadline, "p-4 text-[#4A6A8A] font-semibold whitespace-nowrap text-center");
         tr.appendChild(tdDeadline);
+
+        // 6-1. 제품 체험단 체크박스 (체크하면 캘린더의 달별 '제품 체험단' 영역에 표시)
+        const tdProduct = document.createElement('td');
+        tdProduct.className = "p-4 text-center";
+        const productBox = document.createElement('input');
+        productBox.type = "checkbox";
+        productBox.className = "w-5 h-5 rounded accent-[#4D7C5A] cursor-pointer";
+        productBox.checked = !!r.is_product;
+        productBox.title = "제품 체험단";
+        productBox.onchange = (e) => toggleProduct(r.id, e.target.checked);
+        tdProduct.appendChild(productBox);
+        tr.appendChild(tdProduct);
 
         // 7. Checkbox
         const tdCheck = document.createElement('td');
@@ -248,6 +261,7 @@ function setupForm() {
         const caution = document.getElementById('edit-caution').value;
         const provided_item = document.getElementById('edit-provided').value;
         const visit_date = document.getElementById('edit-visit-date').value;
+        const is_product = document.getElementById('edit-is-product').checked ? 1 : 0;
 
         // 캘린더에서 골라 둔 색이 초기화되지 않도록 기존 색을 함께 보냄
         const original = state.reviews.find(r => String(r.id) === String(id));
@@ -257,7 +271,7 @@ function setupForm() {
             const res = await fetch('/api/reviews', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id, channel, experience_name, deadline, caution, provided_item, visit_date, color_hex })
+                body: JSON.stringify({ id, channel, experience_name, deadline, caution, provided_item, visit_date, color_hex, is_product })
             });
 
             if (res.ok) {
@@ -290,6 +304,26 @@ window.toggleReview = async (id, status) => {
     }
 };
 
+// 제품 체험단 체크 (표에서 바로 켜고 끔)
+window.toggleProduct = async (id, checked) => {
+    const idx = state.reviews.findIndex(r => r.id === id);
+    const before = idx > -1 ? state.reviews[idx].is_product : 0;
+    if (idx > -1) state.reviews[idx].is_product = checked ? 1 : 0;
+    try {
+        const res = await fetch('/api/reviews', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: Number(id), is_product: checked ? 1 : 0 })
+        });
+        if (!res.ok) throw new Error(await res.text());
+    } catch (e) {
+        console.error("Product update failed", e);
+        if (idx > -1) state.reviews[idx].is_product = before;
+        alert("제품 체크 저장에 실패했습니다.");
+        renderTable();
+    }
+};
+
 window.deleteReview = async (id) => {
     if (!confirm("정말 삭제하시겠습니까?")) return;
     try {
@@ -313,6 +347,7 @@ window.openEditModal = (id) => {
     document.getElementById('edit-caution').value = review.caution || '';
     document.getElementById('edit-provided').value = review.provided_item || '';
     document.getElementById('edit-visit-date').value = review.visit_date || '';
+    document.getElementById('edit-is-product').checked = !!review.is_product;
 
     const modal = document.getElementById('edit-modal');
     modal.classList.remove('hidden');
