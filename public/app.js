@@ -34,9 +34,33 @@ document.addEventListener('DOMContentLoaded', () => {
     initModal();
     initResizer();
     document.getElementById('upcoming-close').addEventListener('click', closeUpcomingPopup);
-    // 첫 화면을 그린 뒤 앞으로 7일 일정 팝업 표시 (연도 버튼을 바꿀 때는 뜨지 않음)
-    switchYear(state.currentYear).then(showUpcomingPopup);
+    // 첫 화면을 그린 뒤 앞으로 7일 일정 팝업 표시
+    // - 사이트에 처음 들어왔을 때만 표시 (리뷰 화면에서 돌아오거나 새로고침할 때는 뜨지 않음)
+    // - 브라우저 탭을 닫았다가 다시 열면 다시 표시
+    switchYear(state.currentYear).then(() => {
+        if (!hasSeenUpcomingPopup()) {
+            markUpcomingPopupSeen();
+            showUpcomingPopup();
+        }
+    });
 });
+
+// 이번 탭에서 7일 일정 팝업을 이미 띄웠는지 기억 (sessionStorage: 탭을 닫으면 지워짐)
+const UPCOMING_SEEN_KEY = 'upcomingPopupSeen';
+
+function hasSeenUpcomingPopup() {
+    try {
+        return sessionStorage.getItem(UPCOMING_SEEN_KEY) === '1';
+    } catch (e) {
+        return false; // 저장소를 못 쓰는 환경이면 예전처럼 매번 표시
+    }
+}
+
+function markUpcomingPopupSeen() {
+    try {
+        sessionStorage.setItem(UPCOMING_SEEN_KEY, '1');
+    } catch (e) { /* 무시 */ }
+}
 
 // --- Year Toggle Logic  ---
 const ACTIVE_YEAR_CLASS = "px-4 py-1.5 rounded-md bg-sage text-white font-medium transition";
